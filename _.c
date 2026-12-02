@@ -1,12 +1,13 @@
 /*
  * _.c, main file for this game.
  *
- *  build a rocket ship to sail the stars
+ * build a rocket ship to sail the stars
  *
  * LICENSE: TFL
  * ~ 2025, spaceflower3001, <spaceflower3001 at gmail dot com>
  */
 
+/* Please keep this at the top of the file. */
 #define _XOPEN_SOURCE_EXTENDED 1
 
 #include <curses.h>
@@ -31,64 +32,68 @@
 #define MARKER_X 4
 #define POPUP_CHOICE_COUNT 2
 #define PROMPT_COLS 2
-#define S_BED          "\U0001F6CF" /* 🛏 */
-#define S_BLANK        ""
-#define S_BLANK_SPACE  " "
-#define S_BUILD        "\U0001F6E0" /* 🛠 */
-#define S_CONTROLLER   L"\U0001f3ae" /* 🎮 */
-#define S_GO           "\U0001F30C" /* 🌌 */
-#define S_NO           "\u2a2f" /* ☒ */
-#define S_ROCKET       "\U0001F680" /* 🚀 */
-#define S_SELECT       "\u261c" /* ☜ */
-#define S_SPARKLER     "\U0001F387" /* 🎇 */
-#define S_YES          "\u2726" /* ✦ */
+
+/* Symbols, used macro so we don't have to type the Unicode hex # over and over. */
+#define SYM_BED "\U0001F6CF" /* 🛏 */
+#define SYM_BLANK ""
+#define SYM_BLANK_SPACE " "
+#define SYM_BUILD "\U0001F6E0" /* 🛠 */
+#define SYM_CONTROLLER  L"\U0001F3AE" /* 🎮 */
+#define SYM_GO "\U0001F30C" /* 🌌 */
+#define SYM_NO "\U00002A2F" /* ☒ */
+#define SYM_ROCKET "\U0001F680" /* 🚀 */
+#define SYM_SELECT "\U0000261C" /* ☜ */
+#define SYM_SPARKLER "\U0001F387" /* 🎇 */
+#define SYM_YES "\U00002726" /* ✦ */
 
 /* --- Types:: ------------------------------------------------------------- */
-/* handler stored in each menu item's user pointer. */
+/* Handler stored in each menu item's user pointer. */
 typedef void (*choice_fn)(const char *);
 
 typedef enum
 {
-   STEP_CHOICE, /* shows art (optional) + a yes/no prompt, branches. */
-   STEP_CUTSCENE, /* shows art, waits for z/enter, advances to 'next_step'. */
-   STEP_END  /* shows art/gif + credits, then ends the game. */
-} StepType;
+   STEP_CHOICE, // shows art + a yes/no prompt, branches.
+   STEP_CUTSCENE, // shows art, waits for z/enter, advances to 'next_step'.
+   STEP_END  // shows art/gif + credits, then ends the game.
+} SceneState;
 
+/* Game scene list. */
 typedef enum
 {
-   STEP_BED_CHOICE = 0,
-   STEP_DAYNIGHT_CUTSCENE,
-   STEP_WAKE_CUTSCENE,
-   STEP_STAR_CUTSCENE,
-   STEP_STAR_CHOICE,
-   STEP_MATERIALS_CUTSCENE,
-   STEP_ROCKET_BUILD_CUTSCENE,
-   STEP_ROCKET_CHOICE,
-   STEP_LIFTOFF_CUTSCENE,
-   STEP_SAD_WALK1_CUTSCENE,
-   STEP_SAD_WALK2_CUTSCENE,
-   STEP_END_SAD1,
-   STEP_END_SAD2,
-   STEP_END_GOOD,
-   SCRIPT_STEP_COUNT
-} StepId;
+   SCN_BED_CHOICE = 0,
+   SCN_DAY_AND_NIGHT,
+   SCN_WAKE,
+   SCN_STAR,
+   SCN_STAR_CHOICE,
+   SCN_MATERIALS,
+   SCN_ROCKET_BUILD,
+   SCN_ROCKET_BUILD_CHOICE,
+   SCN_LIFTOFF,
+   SCN_BOY_WALKS_AWAY_SAD,
+   SCN_ROCKET_CRUMBLES,
+   SCN_END_SAD_01,
+   SCN_END_SAD_02,
+   SCN_END_JOY,
+   SCN_STEP_COUNT
+} GameScene;
 
 typedef enum
 {
    STATE_CONTROLS,
-   STATE_SCRIPT
+   STATE_SCENE
 } GameState;
 
+/* Data for each scene. */
 typedef struct
 {
-   StepType type;
-   const char *art_path; /* NULL = keep whatever art is already on screen */
-   const char *prompt; /* STEP_CHOICE only */
-   int yes_step; /* STEP_CHOICE only */
-   int no_step; /* STEP_CHOICE only */
-   int next_step; /* STEP_CUTSCENE only */
-   bool show_gif; /* STEP_END only */
-} ScriptStep;
+   SceneState type;
+   const char *art_path; // NULL, keep whatever art is already on screen.
+   const char *prompt; // STEP_CHOICE only.
+   int yes_step; // STEP_CHOICE only.
+   int no_step; // STEP_CHOICE only.
+   int next_step; // STEP_CUTSCENE only.
+   bool show_gif; // STEP_END only.
+} SceneData;
 
 /* --- Function declarations:: --------------------------------------------- */
 static bool AttachChoiceMenu(void);
@@ -97,45 +102,46 @@ static bool BuildChoiceWindows(void);
 static bool CreateChoiceMenu(void);
 static void ControlsLayout(int *start_y, int *start_x);
 static void DrawArtAnimated(void);
-static void DrawArtStatic(void);
+static void DrawArtStill(void);
 static void DrawChoiceMarker(void);
 static void DrawControlsAnimated(void);
-static void DrawControlsStatic(void);
+static void DrawControlsStill(void);
 static void DrawCredits(void);
 static int DrawPauseMenu(void);
 static void DrawPopup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x);
 static void DrawPrompt(const char *prompt);
 static void HideChoiceMenu(void);
-static void InputChoiceMenu(int c);
-static bool InputHandleGlobal(int c);
+static void InputChoiceMenu(int key);
+static bool InputHandleGlobal(int key);
 static void LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x);
 static bool LoadArt(const char *path);
 static void OnNo(const char *name);
 static void OnYes(const char *name);
-static void PlayChoice(const ScriptStep *step);
-static void PlayCutscene(const ScriptStep *step);
-static void PlayEnding(const ScriptStep *step);
+static void PlayChoice(const SceneData *step);
+static void PlayCutscene(const SceneData *step);
+static void PlayEnding(const SceneData *step);
 static void PlayFlowerGif(int loops);
 static void RedrawCurrentState(void);
 static void ResizeCurrentState(void);
-static void RmChoiceMenu(void);
-static void RunScript(void);
+static void DestroyChoiceMenu(void);
+static void RunScene(void);
 static void WaitForContinue(void);
 
 /* --- Globals:: ------------------------------------------------------------*/
-static int anim_char = 0;
-static int anim_line = 0;
-static wchar_t art_buffer[ART_HEIGHT][ART_WIDTH + 1];
-static bool art_loaded = false;
+static int ani_char = 0;
+static int ani_line = 0;
+static wchar_t art_buffer[ART_HEIGHT][ART_WIDTH + 1]; // store unicode art.
+static bool has_art_loaded = false;
 static WINDOW *art_window = NULL;
-static char *blank_desc[] = { S_BLANK };
-static char *choices[] = { S_YES, S_NO };
+static char *blank_desc[] = { SYM_BLANK };
+static char *choices[] = { SYM_YES, SYM_NO };
 static WINDOW *choice_menu_window = NULL;
 static WINDOW *choice_menu_subwindow = NULL;
 
-static const wchar_t *controls[] =
+/* Controls text. */
+static const wchar_t *controls_text[] =
 {
-   S_CONTROLLER,
+   SYM_CONTROLLER,
    L"",
    L"k / <up>: move up ",
    L"j / <down>: move down",
@@ -143,22 +149,26 @@ static const wchar_t *controls[] =
    L"q: quit "
 };
 
-static const int controls_lines = ARRAY_SIZE(controls);
+/* Computes the number of elements in the controls array. */
+static const int controls_lines = ARRAY_SIZE(controls_text);
 
-static const wchar_t *credits[] =
+/* Credits text. */
+static const wchar_t *credits_text[] =
 {
    L"  𝓼𝓹𝓪𝓬𝓮𝓯𝓵𝓸𝔀𝓮𝓻³⁰⁰¹  ",
    L"",
    L"thank you for playing,"
 };
 
-static const int credits_lines = ARRAY_SIZE(credits);
-static int current_step = STEP_BED_CHOICE;
-static GameState current_game_state = STATE_CONTROLS;
+/* Computes the number of elements in the credits array. */
+static const int credits_lines = ARRAY_SIZE(credits_text);
+static int current_scene = SCN_BED_CHOICE; // first scene is `txt_scn_bed`.
+static GameState current_game_state = STATE_CONTROLS; // show the user controls first out of anything.
 static int dialog_count = 0;
 static MENU *dialog_menu = NULL;
 static ITEM **dialog_items = NULL;
 
+/* Segmented animation for spaceflower3001 logo (Read only) */
 static const char *const flower_gif_frames[FLOWER_GIF_FRAME_COUNT] =
 {
    "txt_scn/txt_scn_flower_frame_01.txt",
@@ -170,93 +180,93 @@ static bool is_controls_drawn = false;
 static bool is_game_running = true;
 static int pending_step_target = -1;
 
-static const ScriptStep script_steps[SCRIPT_STEP_COUNT] =
+static const SceneData scene_steps[SCN_STEP_COUNT] =
 {
-   [STEP_BED_CHOICE] =
+   [SCN_BED_CHOICE] =
    {
       .type = STEP_CHOICE,
       .art_path = "txt_scn/txt_scn_bed.txt",
-      .prompt = S_BED,
-      .yes_step = STEP_WAKE_CUTSCENE,
-      .no_step = STEP_DAYNIGHT_CUTSCENE,
+      .prompt = SYM_BED,
+      .yes_step = SCN_WAKE,
+      .no_step = SCN_DAY_AND_NIGHT,
    },
-   [STEP_DAYNIGHT_CUTSCENE] =
+   [SCN_DAY_AND_NIGHT] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_day_night_cycle.txt",
-      .next_step = STEP_BED_CHOICE, /* Loop back to the same question. */
+      .next_step = SCN_BED_CHOICE, // loop back to the same question.
    },
-   [STEP_WAKE_CUTSCENE] =
+   [SCN_WAKE] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_boy_wakes_up.txt",
-      .next_step = STEP_STAR_CUTSCENE,
+      .next_step = SCN_STAR,
    },
-   [STEP_STAR_CUTSCENE] =
+   [SCN_STAR] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_boy_looks_at_star.txt",
-      .next_step = STEP_STAR_CHOICE,
+      .next_step = SCN_STAR_CHOICE,
    },
-   [STEP_STAR_CHOICE] =
+   [SCN_STAR_CHOICE] =
    {
       .type = STEP_CHOICE,
       .art_path = NULL, /* Keep the star art already on screen. */
-      .prompt = S_SPARKLER,
-      .yes_step = STEP_MATERIALS_CUTSCENE,
-      .no_step = STEP_SAD_WALK1_CUTSCENE,
+      .prompt = SYM_SPARKLER,
+      .yes_step = SCN_MATERIALS,
+      .no_step = SCN_BOY_WALKS_AWAY_SAD,
    },
-   [STEP_MATERIALS_CUTSCENE] =
+   [SCN_MATERIALS] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_gathering_materials.txt",
-      .next_step = STEP_ROCKET_BUILD_CUTSCENE,
+      .next_step = SCN_ROCKET_BUILD,
    },
-   [STEP_ROCKET_BUILD_CUTSCENE] =
+   [SCN_ROCKET_BUILD] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_building_rocket.txt",
-      .next_step = STEP_ROCKET_CHOICE,
+      .next_step = SCN_ROCKET_BUILD_CHOICE,
    },
-   [STEP_ROCKET_CHOICE] =
+   [SCN_ROCKET_BUILD_CHOICE] =
    {
       .type = STEP_CHOICE,
       .art_path = NULL,
-      .prompt = S_ROCKET,
-      .yes_step = STEP_LIFTOFF_CUTSCENE,
-      .no_step = STEP_SAD_WALK2_CUTSCENE,
+      .prompt = SYM_ROCKET,
+      .yes_step = SCN_LIFTOFF,
+      .no_step = SCN_ROCKET_CRUMBLES,
    },
-   [STEP_LIFTOFF_CUTSCENE] =
+   [SCN_LIFTOFF] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_rocket_liftoff.txt",
-      .next_step = STEP_END_GOOD,
+      .next_step = SCN_END_JOY,
    },
-   [STEP_SAD_WALK1_CUTSCENE] =
+   [SCN_BOY_WALKS_AWAY_SAD] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_boy_walks_away_sad.txt",
-      .next_step = STEP_END_SAD1,
+      .next_step = SCN_END_SAD_01,
    },
-   [STEP_SAD_WALK2_CUTSCENE] =
+   [SCN_ROCKET_CRUMBLES] =
    {
       .type = STEP_CUTSCENE,
       .art_path = "txt_scn/txt_scn_rocket_crumbles.txt",
-      .next_step = STEP_END_SAD2,
+      .next_step = SCN_END_SAD_02,
    },
-   [STEP_END_SAD1] =
+   [SCN_END_SAD_01] =
    {
       .type = STEP_END,
       .art_path = NULL,
       .show_gif = false,
    },
-   [STEP_END_SAD2] =
+   [SCN_END_SAD_02] =
    {
       .type = STEP_END,
       .art_path = NULL,
       .show_gif = true,
    },
-   [STEP_END_GOOD] =
+   [SCN_END_JOY] =
    {
       .type = STEP_END,
       .art_path = "txt_scn/txt_scn_boy_smiles.txt",
@@ -275,8 +285,8 @@ LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x)
       if (len > max_len)
          max_len = len;
    }
-   int x_max;
-   int y_max;
+   int x_max = 0;
+   int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
    *start_x = (x_max - max_len) / 2;
    *start_y = (y_max - count) / 2;
@@ -285,14 +295,14 @@ LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x)
 static void
 ControlsLayout(int *start_y, int *start_x)
 {
-   LayoutLines(controls, controls_lines, start_y, start_x);
+   LayoutLines(controls_text, controls_lines, start_y, start_x);
 }
 
 /* --- Global input / pause:: ---------------------------------------------- */
 static bool
-InputHandleGlobal(int c)
+InputHandleGlobal(int key)
 {
-   if (c != KEY_Q)
+   if (key != KEY_Q)
       return false;
    if (DrawPauseMenu())
       is_game_running = false;
@@ -395,7 +405,6 @@ CreateChoiceMenu(void)
          free(dialog_choices);
          return false;
       }
-      /* choices[] is { S_YES, S_NO }. */
       if (i == 0)
          set_item_userptr(dialog_choices[i], OnYes);
       else
@@ -418,7 +427,7 @@ CreateChoiceMenu(void)
 }
 
 static void
-RmChoiceMenu(void)
+DestroyChoiceMenu(void)
 {
    if (dialog_menu != NULL)
    {
@@ -450,70 +459,67 @@ static void
 OnYes(const char *name)
 {
    (void)name;
-   pending_step_target = script_steps[current_step].yes_step;
+   pending_step_target = scene_steps[current_scene].yes_step;
 }
 
 static void
 OnNo(const char *name)
 {
    (void)name;
-   pending_step_target = script_steps[current_step].no_step;
+   pending_step_target = scene_steps[current_scene].no_step;
 }
 
 static void
 DrawChoiceMarker(void)
 {
-   ITEM *cur;
-   int i;
-   int sel;
    if (dialog_menu == NULL || choice_menu_window == NULL)
       return;
-   cur = current_item(dialog_menu);
+   ITEM *cur = current_item(dialog_menu);
    if (!cur)
       return;
-   sel = item_index(cur);
-   for (i = 0; i < dialog_count; i++)
+   int sel = item_index(cur);
+   for (int i = 0; i < dialog_count; i++)
    {
       int row = i - top_row(dialog_menu) + 1;
       if (row < 1 || row > 4)
          continue;
       if (i == sel)
-          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_SELECT);
+          mvwprintw(choice_menu_window, row, MARKER_X, "%s", SYM_SELECT);
       else
-          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_BLANK_SPACE);
+          mvwprintw(choice_menu_window, row, MARKER_X, "%s", SYM_BLANK_SPACE);
    }
 }
 
 static void
-InputChoiceMenu(int c)
+InputChoiceMenu(int key)
 {
    if (dialog_menu == NULL)
       return;
-   if (choice_menu_window == NULL && c != KEY_RESIZE)
+   if (choice_menu_window == NULL && key != KEY_RESIZE)
       return;
-   switch (c)
+   switch (key)
    {
-   case KEY_J: /* fallthrough. */
+   case KEY_J: // fallthrough
    case KEY_DOWN:
       menu_driver(dialog_menu, REQ_NEXT_ITEM);
       DrawChoiceMarker();
       wrefresh(choice_menu_window);
       break;
-   case KEY_K: /* fallthrough. */
+   case KEY_K: // fallthrough
    case KEY_UP:
       menu_driver(dialog_menu, REQ_PREV_ITEM);
       DrawChoiceMarker();
       wrefresh(choice_menu_window);
       break;
-   case KEY_RETURN: /* fallthrough. */
+   case KEY_RETURN: // fallthrough
    case KEY_Z:
    {
       ITEM *cur = current_item(dialog_menu);
       if (cur == NULL)
          break;
       choice_fn p = item_userptr(cur);
-      if (p)
-         p(item_name(cur));
+      if (p) // change this to be more verbose
+         p(item_name(cur)); // ???
       break;
    }
    case KEY_RESIZE:
@@ -524,7 +530,7 @@ InputChoiceMenu(int c)
       clear();
       refresh();
       DrawChoiceMarker();
-      DrawPrompt(script_steps[current_step].prompt);
+      DrawPrompt(scene_steps[current_scene].prompt);
       wrefresh(choice_menu_window);
       break;
    }
@@ -550,34 +556,34 @@ DrawPrompt(const char *prompt)
 
 /* --- Controls screen:: --------------------------------------------------- */
 static void
-DrawControlsStatic(void)
+DrawControlsStill(void)
 {
-   int start_x;
-   int start_y;
+   int start_x = 0;
+   int start_y = 0;
    ControlsLayout(&start_y, &start_x);
    clear();
    for (int i = 0; i < controls_lines; ++i)
-      mvaddwstr(start_y + i, start_x, controls[i]);
+      mvaddwstr(start_y + i, start_x, controls_text[i]);
    refresh();
 }
 
 static void
 DrawControlsAnimated(void)
 {
-   int start_x;
-   int start_y;
+   int start_x = 0;
+   int start_y = 0;
    ControlsLayout(&start_y, &start_x);
-   bool active = true;
-   anim_line = 0;
-   anim_char = 0;
+   bool is_active = true;
+   ani_line = 0;
+   ani_char = 0;
    nodelay(stdscr, TRUE);
    clear();
-   while (active)
+   while (is_active)
    {
-      int c = getch();
-      if (c != ERR)
+      int key = getch(); // change c to something more verbose.
+      if (key != ERR)
       {
-         if (InputHandleGlobal(c))
+         if (InputHandleGlobal(key))
          {
             if (!is_game_running)
             {
@@ -585,33 +591,35 @@ DrawControlsAnimated(void)
             }
             ControlsLayout(&start_y, &start_x);
             clear();
-            for (int i = 0; i < anim_line; ++i)
-               mvaddwstr(start_y + i, start_x, controls[i]);
+            for (int i = 0; i < ani_line; ++i)
+               mvaddwstr(start_y + i, start_x, controls_text[i]);
             refresh();
          }
-         else if (c == KEY_RESIZE)
+         else if (key == KEY_RESIZE)
          {
             ControlsLayout(&start_y, &start_x);
             clear();
-            for (int i = 0; i < anim_line; ++i)
-               mvaddwstr(start_y + i, start_x, controls[i]);
+            for (int i = 0; i < ani_line; ++i)
+               mvaddwstr(start_y + i, start_x, controls_text[i]);
             refresh();
          }
       }
-      if (anim_line < controls_lines)
+      if (ani_line < controls_lines)
       {
-         if (controls[anim_line][anim_char])
+         if (controls_text[ani_line][ani_char])
          {
-            wchar_t tmp[2] = { controls[anim_line][anim_char], L'\0' };
-            mvaddwstr(start_y + anim_line, start_x + anim_char, tmp);
-            anim_char++;
+            wchar_t wc[2];
+            wc[0] = controls_text[ani_line][ani_char];
+            wc[1] = L'\0';
+            mvaddwstr(start_y + ani_line, start_x + ani_char, wc);
+            ani_char++;
          }
          else
          {
-            anim_line++;
-            anim_char = 0;
-            if (anim_line >= controls_lines)
-               active = false;
+            ani_line++;
+            ani_char = 0;
+            if (ani_line >= controls_lines)
+               is_active = false;
          }
          refresh();
          napms(17);
@@ -621,7 +629,7 @@ DrawControlsAnimated(void)
    if (!is_game_running)
       return;
    for (int i = 0; i < controls_lines; ++i)
-      mvaddwstr(start_y + i, start_x, controls[i]);
+      mvaddwstr(start_y + i, start_x, controls_text[i]);
    refresh();
 }
 
@@ -654,8 +662,8 @@ DrawPopup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x)
 static int
 DrawPauseMenu(void)
 {
-   int x_max;
-   int y_max;
+   int x_max = 0;
+   int y_max = 0;
    int height = 7;
    int width = 28;
    getmaxyx(stdscr, y_max, x_max);
@@ -685,12 +693,12 @@ DrawPauseMenu(void)
    DrawPopup(popup, selected, yes_x, no_x, quit_x);
    while (true)
    {
-      int c = wgetch(popup);
-      if (c == KEY_J || c == KEY_DOWN || c == KEY_L || c == KEY_RIGHT)
+      int key = wgetch(popup);
+      if (key == KEY_J || key == KEY_DOWN || key == KEY_L || key == KEY_RIGHT)
          selected = (selected + 1) % POPUP_CHOICE_COUNT;
-      if (c == KEY_K || c == KEY_UP || c == KEY_H || c == KEY_LEFT)
+      if (key == KEY_K || key == KEY_UP || key == KEY_H || key == KEY_LEFT)
          selected = (selected + POPUP_CHOICE_COUNT - 1) % POPUP_CHOICE_COUNT;
-      if (c == KEY_Z || c == '\n')
+      if (key == KEY_Z || key == '\n')
       {
          delwin(popup);
          touchwin(stdscr);
@@ -700,7 +708,7 @@ DrawPauseMenu(void)
          else
             return 0;
       }
-      if (c == KEY_RESIZE)
+      if (key == KEY_RESIZE)
       {
          getmaxyx(stdscr, y_max, x_max);
          clearok(stdscr, TRUE);
@@ -743,18 +751,18 @@ RedrawCurrentState(void)
    switch (current_game_state)
    {
    case STATE_CONTROLS:
-      DrawControlsStatic();
+      DrawControlsStill();
       break;
-   case STATE_SCRIPT:
+   case STATE_SCENE:
       clear();
       refresh();
       if (art_window != NULL)
-         DrawArtStatic();
+         DrawArtStill();
       if (choice_menu_window != NULL)
       {
          box(choice_menu_window, 0, 0);
          DrawChoiceMarker();
-         DrawPrompt(script_steps[current_step].prompt);
+         DrawPrompt(scene_steps[current_scene].prompt);
          wrefresh(choice_menu_window);
       }
       break;
@@ -767,9 +775,9 @@ ResizeCurrentState(void)
    switch (current_game_state)
    {
    case STATE_CONTROLS:
-      DrawControlsStatic();
+      DrawControlsStill();
       return;
-   case STATE_SCRIPT:
+   case STATE_SCENE:
       if (art_window != NULL)
          BuildArtWindow();
       if (choice_menu_window != NULL)
@@ -786,36 +794,36 @@ WaitForContinue(void)
 {
    while (is_game_running)
    {
-      int c = getch();
-      if (InputHandleGlobal(c))
+      int key = getch();
+      if (InputHandleGlobal(key))
       {
          if (!is_game_running)
             return;
          RedrawCurrentState();
          continue;
       }
-      if (c == KEY_RETURN || c == KEY_Z)
+      if (key == KEY_RETURN || key == KEY_Z)
          return;
-      if (c == KEY_RESIZE)
+      if (key == KEY_RESIZE)
          ResizeCurrentState();
    }
 }
 
 /* --- Art loading / drawing:: ----------------------------------------------*/
 static bool
-LoadArt(const char *path)
+LoadArt(const char *path) 
 {
-   FILE *f = fopen(path, "r");
-   if (f == NULL)
+   FILE *text_file = fopen(path, "r");
+   if (text_file == NULL)
       return false;
-   char line[ART_WIDTH * 4 + 8];
+   char line[ART_WIDTH * 4 + 8]; // what is '* 4 + 8' from?
    int row = 0;
-   while (row < ART_HEIGHT && fgets(line, sizeof line, f) != NULL)
+   while (row < ART_HEIGHT && fgets(line, sizeof line, text_file) != NULL)
    {
       size_t len = strlen(line);
       while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
          line[--len] = '\0';
-      mbstate_t state;
+      mbstate_t state; // ???
       memset(&state, 0, sizeof state);
       const char *src = line;
       size_t n = mbsrtowcs(art_buffer[row], &src, ART_WIDTH, &state);
@@ -824,10 +832,10 @@ LoadArt(const char *path)
       art_buffer[row][n] = L'\0';
       row++;
    }
-   fclose(f);
+   fclose(text_file);
    while (row < ART_HEIGHT)
       art_buffer[row++][0] = L'\0';
-   art_loaded = true;
+   has_art_loaded = true;
    return true;
 }
 
@@ -841,8 +849,8 @@ BuildArtWindow(void)
       art_window = NULL;
    }
    refresh();
-   int x_max;
-   int y_max;
+   int x_max = 0;
+   int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
    int win_h = ART_HEIGHT + 2;
    int win_w = ART_WIDTH + 2;
@@ -869,9 +877,9 @@ BuildArtWindow(void)
 }
 
 static void
-DrawArtStatic(void)
+DrawArtStill(void)
 {
-   if (art_window == NULL || !art_loaded)
+   if (art_window == NULL || !has_art_loaded)
       return;
    for (int i = 0; i < ART_HEIGHT; ++i)
       mvwaddwstr(art_window, 1 + i, 1, art_buffer[i]);
@@ -881,56 +889,58 @@ DrawArtStatic(void)
 static void
 DrawArtAnimated(void)
 {
-   if (art_window == NULL || !art_loaded)
+   if (art_window == NULL || !has_art_loaded)
       return;
-   int anim_row = 0;
-   int anim_col = 0;
-   bool active = true;
+   int ani_row = 0;
+   int ani_col = 0;
+   bool is_active = true;
    nodelay(stdscr, TRUE);
    werase(art_window);
    box(art_window, 0, 0);
    wrefresh(art_window);
-   while (active)
+   while (is_active)
    {
-      int c = getch();
-      if (c != ERR)
+      int key = getch();
+      if (key != ERR)
       {
-         if (InputHandleGlobal(c))
+         if (InputHandleGlobal(key))
          {
             if (!is_game_running)
                break;
             werase(art_window);
             box(art_window, 0, 0);
-            for (int i = 0; i < anim_row; ++i)
+            for (int i = 0; i < ani_row; ++i)
                mvwaddwstr(art_window, 1 + i, 1, art_buffer[i]);
             wrefresh(art_window);
          }
-         else if (c == KEY_RESIZE)
+         else if (key == KEY_RESIZE)
          {
             if (BuildArtWindow())
             {
-               anim_row = 0;
-               anim_col = 0;
+               ani_row = 0;
+               ani_col = 0;
                werase(art_window);
                box(art_window, 0, 0);
                wrefresh(art_window);
             }
          }
       }
-      if (anim_row < ART_HEIGHT)
+      if (ani_row < ART_HEIGHT)
       {
-         if (art_buffer[anim_row][anim_col])
+         if (art_buffer[ani_row][ani_col])
          {
-            wchar_t tmp[2] = { art_buffer[anim_row][anim_col], L'\0' };
-            mvwaddwstr(art_window, 1 + anim_row, 1 + anim_col, tmp);
-            anim_col++;
+            wchar_t wc[2];
+            wc[0] = art_buffer[ani_row][ani_col];
+            wc[1] = L'\0';
+            mvwaddwstr(art_window, 1 + ani_row, 1 + ani_col, wc);
+            ani_col++;
          }
          else
          {
-            anim_row++;
-            anim_col = 0;
-            if (anim_row >= ART_HEIGHT)
-               active = false;
+            ani_row++;
+            ani_col = 0;
+            if (ani_row >= ART_HEIGHT)
+               is_active = false;
          }
          wrefresh(art_window);
          napms(1);
@@ -939,11 +949,11 @@ DrawArtAnimated(void)
    nodelay(stdscr, FALSE);
    if (!is_game_running)
       return;
-   DrawArtStatic();
+   DrawArtStill();
 }
 
-/* Cycles the flower gif frames for `loops` full cycles, or until z/enter
- * skips it. Reuses art_window/art_buffer -- callers must have already hidden
+/* Cycles the flower gif frames for loops full cycles, or until z/enter
+ * skips it. Reuses art_window/art_buffer, callers must have already hidden
  * the choice menu and cleared the screen. */
 static void
 PlayFlowerGif(int loops)
@@ -955,28 +965,28 @@ PlayFlowerGif(int loops)
       for (int f = 0; f < FLOWER_GIF_FRAME_COUNT && is_game_running; ++f)
       {
          if (!LoadArt(flower_gif_frames[f]))
-            continue; /* Missing frame file: skip it rather than crash. */
-         DrawArtStatic();
+            continue; // missing frame file, skip it rather than crash.
+         DrawArtStill();
          for (int waited = 0; waited < 300 && is_game_running; waited += 20)
          {
-            int c = getch();
-            if (c != ERR)
+            int key = getch();
+            if (key != ERR)
             {
-               if (InputHandleGlobal(c))
+               if (InputHandleGlobal(key))
                {
                   if (!is_game_running)
                      break;
                   RedrawCurrentState();
                }
-               else if (c == KEY_RETURN || c == KEY_Z)
+               else if (key == KEY_RETURN || key == KEY_Z)
                {
                   nodelay(stdscr, FALSE);
                   return;
                }
-               else if (c == KEY_RESIZE)
+               else if (key == KEY_RESIZE)
                {
                   BuildArtWindow();
-                  DrawArtStatic();
+                  DrawArtStill();
                }
             }
             napms(20);
@@ -988,7 +998,7 @@ PlayFlowerGif(int loops)
 
 /* --- Scene players:: ----------------------------------------------------- */
 static void
-PlayCutscene(const ScriptStep *step)
+PlayCutscene(const SceneData *step)
 {
    HideChoiceMenu();
    clear();
@@ -1004,11 +1014,11 @@ PlayCutscene(const ScriptStep *step)
    WaitForContinue();
    if (!is_game_running)
       return;
-   current_step = step->next_step;
+   current_scene = step->next_step;
 }
 
 static void
-PlayChoice(const ScriptStep *step)
+PlayChoice(const SceneData *step)
 {
    if (step->art_path != NULL)
    {
@@ -1021,29 +1031,29 @@ PlayChoice(const ScriptStep *step)
          return;
    }
    if (!AttachChoiceMenu())
-      return; /* terminal too small right now; run_script() retries us */
+      return;
    DrawPrompt(step->prompt);
    DrawChoiceMarker();
    wrefresh(choice_menu_window);
    pending_step_target = -1;
    while (pending_step_target == -1 && is_game_running)
    {
-      int c = getch();
-      if (InputHandleGlobal(c))
+      int key = getch();
+      if (InputHandleGlobal(key))
       {
          if (!is_game_running)
             return;
          RedrawCurrentState();
          continue;
       }
-      InputChoiceMenu(c);
+      InputChoiceMenu(key);
    }
    if (is_game_running)
-      current_step = pending_step_target;
+      current_scene = pending_step_target;
 }
 
 static void
-PlayEnding(const ScriptStep *step)
+PlayEnding(const SceneData *step)
 {
    HideChoiceMenu();
    clear();
@@ -1064,27 +1074,27 @@ PlayEnding(const ScriptStep *step)
    }
    DrawCredits();
    WaitForContinue();
-   abort();
+   abort(); // crash on purpose.
 }
 
 static void
 DrawCredits(void)
 {
-   int start_y;
-   int start_x;
-   LayoutLines(credits, credits_lines, &start_y, &start_x);
+   int start_x = 0;
+   int start_y = 0;
+   LayoutLines(credits_text, credits_lines, &start_y, &start_x);
    clear();
    for (int i = 0; i < credits_lines; ++i)
-      mvaddwstr(start_y + i, start_x, credits[i]);
+      mvaddwstr(start_y + i, start_x, credits_text[i]);
    refresh();
 }
 
 static void
-RunScript(void)
+RunScene(void)
 {
    while (is_game_running)
    {
-      const ScriptStep *step = &script_steps[current_step];
+      const SceneData *step = &scene_steps[current_scene];
       switch (step->type)
       {
       case STEP_CUTSCENE:
@@ -1137,13 +1147,13 @@ main(int argc, char *argv[])
       WaitForContinue();
    if (is_game_running)
    {
-      current_game_state = STATE_SCRIPT;
-      current_step = STEP_BED_CHOICE;
-      RunScript();
+      current_game_state = STATE_SCENE;
+      current_scene = SCN_BED_CHOICE;
+      RunScene();
    }
-   RmChoiceMenu();
+   DestroyChoiceMenu();
    endwin();
-   (void)argc;
-   (void)argv;
+   (void)argc; // shut up compiler!
+   (void)argv; // shut up compiler!
    return 0;
 }

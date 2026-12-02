@@ -1,16 +1,39 @@
 
+_ ~ build a rocket ship to sail the stars 🜟 
 
-------------------------------------------------------------------------------
-⌨
+A short text adventure game written in C, using ncurses library.
+
+
+
+~download
+
+
+
+~dependencies
+
+- libncursesw
+- libmenuw
+
+
+
+~features
+
+
+
+~development
 
 Use terminals that support UTF-8.
 
-unix
-	gcc ​.c -o nomad -lncursesw
-	./​
-osx
+build by source
+
+unix computers
+`gcc _.c -o nomad -lncursesw`
+`./_`
+
+OS X
+
 windows
 
-------------------------------------------------------------------------------
 
-♥
+
+~usage: ./_
