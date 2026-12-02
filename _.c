@@ -249,7 +249,6 @@ main(int argc, char **argv)
 				}
 
 				/* Retrieve dimensions of the given window. */
-				int y_max, x_max;
 				getmaxyx(stdscr, y_max, x_max);
 
 				/* Create a new window for the menu. */
@@ -268,10 +267,12 @@ main(int argc, char **argv)
 			case KEY_J:
 			case KEY_DOWN:
 				menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
+				wrefresh(menu_win); 			 /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
 				break;
 			case KEY_K:
 			case KEY_UP:
 				menu_driver(dialog_menu, REQ_UP_ITEM);
+				wrefresh(menu_win); 			/* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
 				break;
 			/* KEY_RETURN and KEY_Z do the same thing. */
 			case KEY_RETURN:
