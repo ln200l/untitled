@@ -37,7 +37,6 @@
 #include <locale.h> /* Functions to set character encoding. */
 #include <menu.h> /* ncurses menu library. */
 #include <ncurses.h> /* Use extended curses library. */
-#include <signal.h> /* Signal-handling macros/functions. */
 #include <stdbool.h>
 #include <stdlib.h> /* Standard C library. */
 #include <string.h> /* Standard string functions. */
@@ -173,9 +172,6 @@ controls_layout(int *start_y, int *start_x)
    *start_y = (y_max - controls_lines) / 2;
 }
 
-
-
-
 static void
 input_handle_controls(int c)
 {
@@ -207,13 +203,9 @@ input_handle_global(int c)
    return true;
 }
 
-
-
-
 static void
 input_choice_menu(int c)
 {
-   ITEM *cur = NULL;
    /* The menu only exists in STATE_TEST. Without this, every ncurses call
     * below is handed a NULL MENU and segfaults. */
    if (dialog_menu == NULL)
@@ -246,6 +238,7 @@ input_choice_menu(int c)
       case KEY_RETURN:
       case KEY_Z:
       {
+         ITEM *cur = NULL;
          cur = current_item(dialog_menu);
          if (cur == NULL)
              break;
@@ -551,7 +544,6 @@ draw_choice_marker(void)
 {
    ITEM *cur;
    int i;
-   int row;
    int sel;
    if (dialog_menu == NULL || choice_menu_window == NULL)
       return;
@@ -561,6 +553,7 @@ draw_choice_marker(void)
    sel = item_index(cur);
    for (i = 0; i < dialog_count; i++)
    {
+      int row;
       /* item_index() is the position in the full item array; top_row() is the
        * array index currently shown at the top. Subtracting converts to a
        * visible position, +1 skips the window border. */
