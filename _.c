@@ -22,7 +22,6 @@
                      ::
                    .:.
 
-	~
 	~ spaceflower3001
 	~ 2024
 	~ contact@spaceflower3001.xyz
@@ -38,8 +37,6 @@
 #include <ncurses.h> 	/* Use extended curses library. */
 #include <signal.h>
 #include <stdlib.h>
-
-
 
 /* Determine number of element in array. */
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
@@ -75,24 +72,11 @@ typedef enum
 	STATE_END
 } game_state;
 
-
-
 /* Function declarations. */
-/* Test function to see what choice is selected. */
-void
-func(char *name);
-
-
-
-char *choices[] = {
-                        s_yes,
-                        s_no,
-                  };
+char *choices[] = { s_yes, s_no };
 
 /* This array is used so that new_item has an empty description. */
-char *blank_desc[] = {
-                        s_blank,
-                     };
+char *blank_desc[] = { s_blank, };
 
 game_state current_game_state = STATE_TEST; 	/* Initialize current game state. */
 
@@ -115,17 +99,10 @@ main(int argc, char **argv)
 	cbreak(); 	       	     /* Disable line buffering. */
 	curs_set(FALSE);       	     /* Hide cursor. */
 	keypad(stdscr, TRUE);        /* Enable function keys and special keys. */
-
 	int c; 			     /* User input capture, used for getch() */
         int n_choices; 		     /* Store number of choices in the menu. */
 	ITEM **dialog_choices; 	     /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
 	MENU *dialog_menu; 	     /* Pointer to a MENU structure, dialog_menu will create and manage the items. */
-
-
-	// Set up the signal handler for SIGWINCH
-    	/* signal(SIGWINCH, handle_sigwinch); */
-
-
 	/* If terminal does not support color. */
 	if (!has_colors())
 	{
@@ -141,10 +118,8 @@ main(int argc, char **argv)
 		bkgd(COLOR_PAIR(1)); 			 	/* Set the background text to be golden. */
 		clear();
 	}
-
 	/* Initialize items. */
         n_choices = ARRAY_SIZE(choices); 	/* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
-
  	/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
         dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
 	if (dialog_choices == NULL)
@@ -153,7 +128,6 @@ main(int argc, char **argv)
         	fprintf(stderr, "memory allocation failed for dialog_choices ");
 		return -1;
 	}
-
         for(int i = 0; i < n_choices; ++i)
 	{       dialog_choices[i] = new_item(choices[i], blank_desc[i]);    /* Create new menu item in the array. */
 		if (dialog_choices[i] == NULL)
@@ -170,7 +144,6 @@ main(int argc, char **argv)
 		set_item_userptr(dialog_choices[i], func);                  /* Set user pointer. */
 	}
 	dialog_choices[n_choices] = (ITEM *)NULL; 			    /* Set last entry in the menu to NULL, to indicate the end of the list. */
-
 	/* Create dialog menu. */
 	dialog_menu = new_menu((ITEM **)dialog_choices);
 	if (dialog_menu == NULL)
@@ -182,27 +155,22 @@ main(int argc, char **argv)
 		free(dialog_choices);
 		return -1;
     	}
-
 	/* Retrieve dimensions of the given window. */
 	int y_max, x_max;
 	getmaxyx(stdscr, y_max, x_max);
-
     	/* Create a new window for the menu. */
   	WINDOW* menu_win = newwin(6, x_max - 12, y_max - 8, 5);
     	wbkgd(menu_win, COLOR_PAIR(1)); 	/* Set menu_win to golden. */
     	box(menu_win, 0, 0); 			/* Draw border around menu_win */
-
 	set_menu_win(dialog_menu, menu_win);  			          	/* Set the menu to be displayed in the new window. */
 	WINDOW *menu_subwin = derwin(menu_win, 4, x_max - 14, 1, 1);
 	set_menu_sub(dialog_menu, menu_subwin);
 	set_menu_format(dialog_menu, 4, 1); 			      		/* Set the number of visible rows and columns. */
-
 	post_menu(dialog_menu); 			/* Post the menu. */
 	mvwprintw(menu_win, 2, 4, s_blank_space); 	/* Print blank space. */
 	mvwprintw(menu_win, 1, 4, s_hand); 		/* Print hand symbol. */
 	refresh(); 	    				/* Refresh standard screen. */
 	wrefresh(menu_win); 				/* Refresh the menu window to show the menu. */
-
 	/* Main loop. */
 	while((c = getch()) != KEY_Q)
 	{
@@ -212,47 +180,35 @@ main(int argc, char **argv)
 			{
 				int y_max, x_max;
 				getmaxyx(stdscr, y_max, x_max);   /* Get new terminal size. */
-
 				/* Erase and delete old windows to prevent ghosting. */
 				if (menu_subwin) { werase(menu_subwin); delwin(menu_subwin); menu_subwin = NULL; }
 				if (menu_win)    { werase(menu_win);    delwin(menu_win);    menu_win = NULL; }
-
 				/* Refresh to remove any lingering artifacts. */
 				refresh();
-
 				/* Recreate menu window. */
 				menu_win = newwin(6, x_max - 12, y_max - 8, 5);
 				wbkgd(menu_win, COLOR_PAIR(1));
 				box(menu_win, 0, 0);
-
 				/* Recreate subwindow for menu items. */
 				menu_subwin = derwin(menu_win, 4, x_max - 14, 1, 1);
-
 				/* Reattach windows to menu. */
 				set_menu_win(dialog_menu, menu_win);
 				set_menu_sub(dialog_menu, menu_subwin);
-
 				/* Repost the menu to redraw items in new window. */
 				unpost_menu(dialog_menu);
 				post_menu(dialog_menu);
-
 				/* Refresh windows in proper order. */
 				touchwin(stdscr);       /* Mark stdscr for redraw. */
 				refresh();              /* Redraw stdscr. */
-
 				ITEM *cur = current_item(dialog_menu);   /* Get the currently selected item. */
 				int idx = item_index(cur);               /* Get its index in the menu. */
-
 				if (idx == 0)
 					mvwprintw(menu_win, 1, 4, s_hand);   /* First item. */
 				else if (idx == 1)
 				   	mvwprintw(menu_win, 2, 4, s_hand);   /* Second item */
-
 				wrefresh(menu_win);     		     /* Redraw menu window including subwindow. */
-
 				break;
 			}
-
 			/* Arrow keys and j/k support. */
 			case KEY_J:
 			case KEY_DOWN:
@@ -292,6 +248,5 @@ main(int argc, char **argv)
 	unpost_menu(dialog_menu);   		/* Remove menu from screen. */
 	delwin(menu_win);
 	endwin(); 		                /* End curses. */
-
 	return 0;
 }
