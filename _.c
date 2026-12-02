@@ -49,13 +49,14 @@
 #define KEY_RETURN 10
 
 /* Symbols. */
-#define s_yes "\u2726" 	   	/* ✦  */
-#define s_no "\u2a2f" 	   	/* ☒  */
-#define s_bed "\u1f6cf"    	/* 🛏 */
-#define s_build "\u1f6e0"  	/* 🛠 */
-#define s_go "\u1f30c"     	/* 🎇 */
+#define s_yes    "test" 	/* ✦  */
+#define s_no     "test2" 	/* ☒  */
+#define s_bed    "\u1f6cf"    	/* 🛏 */
+#define s_build  "\u1f6e0"  	/* 🛠 */
+#define s_go     "\u1f30c"     	/* 🎇 */
 #define s_select "\u1f680" 	/* ☜  */
 #define s_rocket "\u261a"  	/* 🚀 */
+#define s_blank  ""  		
 
 const bool EXIT = false; 	/* Const state. */
 
@@ -77,8 +78,12 @@ func(char *name);
 char *choices[] = {
                         s_yes,
                         s_no,
-			NULL
                   };
+
+/* This array is used so that new_item has an empty description. */
+char *blank_desc[] = {
+                        s_blank,
+                     };
 
 game_state current_game_state = STATE_TEST; 	/* Initialize current game state. */
 
@@ -129,10 +134,10 @@ main(int argc, char **argv)
  	/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
         dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
         for(i = 0; i < n_choices; ++i)
-	{       dialog_choices[i] = new_item(choices[i], choices[i]);    /* Create new menu item in the array. */
-		set_item_userptr(dialog_choices[i], func);               /* Set user pointer. */
+	{       dialog_choices[i] = new_item(choices[i], blank_desc[i]);    /* Create new menu item in the array. */
+		set_item_userptr(dialog_choices[i], func);                  /* Set user pointer. */
 	}
-	dialog_choices[n_choices] = (ITEM *)NULL; 			 /* Set last entry in the menu to NULL, to indicate the end of the list. */
+	dialog_choices[n_choices] = (ITEM *)NULL; 			    /* Set last entry in the menu to NULL, to indicate the end of the list. */
 
 	/* Create dialog menu. */
 	dialog_menu = new_menu((ITEM **)dialog_choices);
@@ -141,7 +146,7 @@ main(int argc, char **argv)
 	int y_max, x_max;
 	getmaxyx(stdscr, y_max, x_max);
 
-    	/* Create a new window for the menu */
+    	/* Create a new window for the menu. */
   	WINDOW* menu_win = newwin(6, x_max - 12, y_max - 8, 5);
     	wbkgd(menu_win, COLOR_PAIR(1)); 	/* Set menu_win to golden. */
     	box(menu_win, 0, 0); 			/* Draw border around menu_win */
