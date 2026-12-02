@@ -103,7 +103,6 @@ func(char *name)
 	refresh();
 }
 
-
 int
 main(int argc, char **argv)
 {
@@ -200,13 +199,78 @@ main(int argc, char **argv)
 	wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
 
 	/* Main loop. */
-	while((c = wgetch(menu_win)) != KEY_Q)
+	while((c = getch()) != KEY_Q)
 	{
 		switch(c)
-	        {	case KEY_J:
+	        {	
+			case KEY_RESIZE:
+				endwin();
+				clear();
+
+				/* Initialize items. */
+				n_choices = ARRAY_SIZE(choices); 	/* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
+
+				/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
+				dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
+				if (dialog_choices == NULL)
+				{
+					endwin();
+					fprintf(stderr, "memory allocation failed for dialog_choices ");
+					return -1;
+				}
+
+				for(int i = 0; i < n_choices; ++i)
+				{       dialog_choices[i] = new_item(choices[i], blank_desc[i]);    /* Create new menu item in the array. */
+					if (dialog_choices[i] == NULL)
+					{
+						endwin();
+
+						fprintf(stderr, "memory allocation failed for item %d ", i);
+						/* Free previously allocated items before exiting. */
+						for (int j = 0; j < i; j++)
+							free_item(dialog_choices[j]);
+						free(dialog_choices);
+						return -1;
+					}
+					set_item_userptr(dialog_choices[i], func);                  /* Set user pointer. */
+				}
+				dialog_choices[n_choices] = (ITEM *)NULL; 			    /* Set last entry in the menu to NULL, to indicate the end of the list. */
+
+				/* Create dialog menu. */
+				dialog_menu = new_menu((ITEM **)dialog_choices);
+				if (dialog_menu == NULL)
+				{
+					endwin();
+					fprintf(stderr, "memory allocation failed for dialog_menu "); 	/* Free allocated items and choices before exiting. */
+					for (int i = 0; i < n_choices; ++i)
+						free_item(dialog_choices[i]);
+					free(dialog_choices);
+					return -1;
+				}
+
+				/* Retrieve dimensions of the given window. */
+				int y_max, x_max;
+				getmaxyx(stdscr, y_max, x_max);
+
+				/* Create a new window for the menu. */
+				WINDOW* menu_win = newwin(6, x_max - 12, y_max - 8, 5);
+				wbkgd(menu_win, COLOR_PAIR(1)); 	/* Set menu_win to golden. */
+				box(menu_win, 0, 0); 			/* Draw border around menu_win */
+
+				set_menu_win(dialog_menu, menu_win);  			          	/* Set the menu to be displayed in the new window. */
+				set_menu_sub(dialog_menu, derwin(menu_win, 4, x_max - 14, 1, 1)); 	/* Create a sub-window for the menu items. */
+				set_menu_format(dialog_menu, 4, 1); 			      		/* Set the number of visible rows and columns. */
+
+				post_menu(dialog_menu); 	/* Post the menu. */
+				refresh(); 	    		/* Refresh standard screen */
+				wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
+				break;
+			case KEY_J:
+			case KEY_DOWN:
 				menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
 				break;
 			case KEY_K:
+			case KEY_UP:
 				menu_driver(dialog_menu, REQ_UP_ITEM);
 				break;
 			/* KEY_RETURN and KEY_Z do the same thing. */
