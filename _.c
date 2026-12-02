@@ -157,7 +157,7 @@ func(char *name)
 int
 main(int argc, char **argv)
 {
-	/* Initalize ncurses */
+	/* Initalize ncurses. */
 	setlocale(LC_ALL, "");       /* Locale to support unicode utf-8 and wide characters, must be before initscr(). */
 	initscr(); 	       	     /* Initialize curses data structures. */
 	noecho(); 	       	     /* Don't echo user input on to the screen. */
@@ -210,13 +210,13 @@ main(int argc, char **argv)
 	/* Main loop. */
 	while((c = getch()) != KEY_F(1))
 	{       switch(c)
-	        {	case KEY_DOWN:
+	        {	case KEY_J:
 				menu_driver(my_menu, REQ_DOWN_ITEM);
 				break;
-			case KEY_UP:
+			case KEY_K:
 				menu_driver(my_menu, REQ_UP_ITEM);
 				break;
-			case 10: /* Enter */
+			case KEY_RETURN:
 			{	ITEM *cur;
 				void (*p)(char *);
 
