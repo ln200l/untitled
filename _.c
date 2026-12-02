@@ -42,7 +42,7 @@
 #include <string.h>
 #include <wchar.h>
 
-/* Determine number of element in array. */
+/* Determine number of elements in array. */
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
 
 /* Key mapping for clarity. */
@@ -66,16 +66,34 @@
 
 /* Function declarations. */
 static void print_choice(char *name);
-static void draw_controls();
+static void controls_layout(int *start_y, int *start_x);
+static void draw_controls_static();
+static void draw_controls_animated();
 static void handle_controls_input(int c);
 static void init_choice_menu();
 static void choice_menu_destroy();
 
 static int dialog_count = 0;
+static bool is_controls_drawn = false;
+static bool is_game_running = true;
 static MENU *dialog_menu = NULL; /* Pointer to a MENU structure. */
 static ITEM **dialog_items = NULL;
 static WINDOW *choice_menu_window = NULL;
 static WINDOW *choice_menu_subwindow = NULL;
+static char *choices[] = { S_YES, S_NO };
+
+/* Controls text table. */
+static const wchar_t *controls[] = /* Declare controls as wide strings. */
+{ /* Each entry is a pointer to a wide string. */
+	S_CONTROLLER,
+	L"",
+	L"k / <up>: move up ",
+	L"j / <down>: move down",
+	L"z / <enter>: select",
+	L"q: quit "
+};
+
+static const int control_lines = ARRAY_SIZE(controls); /* Counting how many lines must be printed. */
 
 /* Game state. */
 typedef enum
@@ -86,9 +104,6 @@ typedef enum
 	STATE_GAME,
 	STATE_END
 } game_state;
-
-/* Function declarations. */
-static char *choices[] = { S_YES, S_NO };
 
 /* This array is used so that new_item has an empty description. */
 static char *blank_desc[] = { S_BLANK };
@@ -107,35 +122,42 @@ print_choice(char *name)
 }
 
 static void
-draw_controls()
+controls_layout(int *start_y, int *start_x)
 {
-	static const wchar_t *controls[] = /* Declare controls as wide strings. */
-	{ /* Each entry is a pointer to a wide string. */
-		S_CONTROLLER,
-		L"",
-		L"k / <up>: move up ",
-		L"j / <down>: move down",
-		L"z / <enter>: select",
-		L"q: quit "
-	};
-	int lines = ARRAY_SIZE(controls); /* Counting how many lines must be printed. */
-	/* Determining the widest line. */
-	/* This loop computes the longest string length among all control lines. */
 	int max_len = 0;
-	for (int i = 0; i < lines; ++i)
+	for (int i = 0; i < control_lines; ++i)
 	{
-		int len = wcslen(controls[i]); /* wsclen counts wide characters until the terminating L'\0' */
+		int len = wcslen(controls[i]);
 		if (len > max_len)
-			max_len = len; /* Value is later used to center the block horizontally. */
+			max_len = len;
 	}
-	int x_max = 0; /* Rows */
-	int y_max = 0; /* Columns */
-	getmaxyx(stdscr, y_max, x_max); /* Determine terminal size. */
-	/* Entire block is centered. */
-	int start_y = (y_max - lines) / 2;
-	int start_x = (x_max - max_len) / 2;
+	int y_max; 
+	int x_max;
+	getmaxyx(stdscr, y_max, x_max);
+	*start_y = (y_max - control_lines) / 2;
+	*start_x = (x_max - max_len) / 2;
+}
+
+static void
+draw_controls_static()
+{
+	int start_x;
+	int start_y;
+	controls_layout(&start_y, &start_x);
 	clear();
-	for (int i = 0; i < lines; ++i) /* Iterate over each control line. */
+	for (int i = 0; i < control_lines; ++i)
+		mvaddwstr(start_y + i, start_x, controls[i]);
+	refresh();
+}
+
+static void
+draw_controls_animated()
+{
+	int start_x;
+	int start_y;
+	controls_layout(&start_y, &start_x);
+	clear();
+	for (int i = 0; i < control_lines; ++i) /* Iterate over each control line. */
 	{
 		for (int j = 0; controls[i][j]; ++j)
 		{
@@ -146,7 +168,6 @@ draw_controls()
 	}
 }
 
-
 static void
 handle_controls_input(int c)
 {
@@ -156,6 +177,12 @@ handle_controls_input(int c)
 		current_game_state = STATE_TEST;
 		clear();
 		refresh();
+	}
+	else if (c == KEY_RESIZE)
+	{
+		clear();
+		refresh();
+		draw_controls_static();
 	}
 }
 
@@ -248,9 +275,6 @@ input_choice_menu(int c)
 			void (*p)(char *) = item_userptr(cur);
 			p((char *)item_name(cur)); /* This can change state. */
 			break;
-		case KEY_Q:
-			current_game_state = STATE_END;
-			break;
 		case KEY_RESIZE:
 			int y_max, x_max;
 			getmaxyx(stdscr, y_max, x_max); /* Get new terminal size. */
@@ -282,8 +306,8 @@ input_choice_menu(int c)
 			unpost_menu(dialog_menu);
 			post_menu(dialog_menu);
 			/* Refresh windows in proper order. */
-			touchwin(stdscr);       /* Mark stdscr for redraw. */
-			refresh();              /* Redraw stdscr. */
+			touchwin(stdscr); /* Mark stdscr for redraw. */
+			refresh(); /* Redraw stdscr. */
 			cur = current_item(dialog_menu); /* Get the currently selected item. */
 			int idx = item_index(cur); /* Get its index in the menu. */
 			if (idx == 0)
@@ -311,7 +335,7 @@ choice_menu_destroy()
 int
 main()
 {
-	/* Initalize ncurses. */
+	/* Initialize ncurses. */
 	setlocale(LC_ALL, ""); /* Support unicode utf-8 and wide chars, must be before initscr() */
 	initscr();             /* Initialize ncurses data structures. */
 	noecho();              /* Don't echo user input to the screen. */
@@ -343,7 +367,15 @@ main()
 		case STATE_TITLE:
 			break;
 		case STATE_CONTROLS:
-			draw_controls();
+			if (!is_controls_drawn)
+			{
+				draw_controls_animated();
+				is_controls_drawn = true;
+			}
+			else
+			{
+				draw_controls_static();
+			}
 			break;
 		case STATE_GAME:
 			break;
@@ -351,8 +383,14 @@ main()
 			break;
 	}
 	/* Main loop. */
-	while ((c = getch()) != KEY_Q)
+	while (is_game_running)
 	{
+		c = getch();
+		if (c == KEY_Q)
+		{
+			is_game_running = false;
+			break;
+		}
 		switch (current_game_state)
 		{
 			case STATE_TEST:
