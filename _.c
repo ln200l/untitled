@@ -1,39 +1,17 @@
 /*
-                           .:.
-                        .::..:
-                      .:.   -
-                  ..:.::.  -.
-              .:.  -    .-:
-            .-.   .=.    ::.
-            ....... --..-  ::
-                    .:  -   :.
-                   .-    ::.-.
-                   :       ..
-                   :
-                   :.
-                   -.:.
-                   .:
-                    =:
-                  ..  -
-                      .:
-                       :
-                       :.
-                       -
-                     ::
-                   .:.
-
-   ~ spaceflower3001
-   ~ 2025
-   ~ user@spaceflower3001.xyz
-   ~ build a rocket ship to sail the stars
-*/
+ * _.c, main file for this game.
+ *
+ *  build a rocket ship to sail the stars
+ *
+ * LICENSE: TFL
+ * ~ 2025, spaceflower3001, <spaceflower3001 at gmail dot com>
+ */
 
 #define _XOPEN_SOURCE_EXTENDED 1
 
 #include <curses.h>
 #include <locale.h>
 #include <menu.h>
-#include <ncurses.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,33 +43,18 @@
 #define S_SPARKLER     "\U0001F387" /* 🎇 */
 #define S_YES          "\u2726" /* ✦ */
 
-static wchar_t art_buffer[ART_HEIGHT][ART_WIDTH + 1];
-static bool art_loaded = false;
-static WINDOW *art_window = NULL;
-
+/* --- Types:: ------------------------------------------------------------- */
 /* handler stored in each menu item's user pointer. */
 typedef void (*choice_fn)(const char *);
 
-/* --- Script data:: ------------------------------------------------------- */
 typedef enum
 {
    STEP_CHOICE, /* shows art (optional) + a yes/no prompt, branches. */
    STEP_CUTSCENE, /* shows art, waits for z/enter, advances to 'next_step'. */
    STEP_END  /* shows art/gif + credits, then ends the game. */
-} step_type;
+} StepType;
 
-typedef struct
-{
-   step_type type;
-   const char *art_path; /* NULL = keep whatever art is already on screen */
-   const char *prompt; /* STEP_CHOICE only */
-   int yes_step; /* STEP_CHOICE only */
-   int no_step; /* STEP_CHOICE only */
-   int next_step; /* STEP_CUTSCENE only */
-   bool show_gif; /* STEP_END only */
-} script_step;
-
-enum
+typedef enum
 {
    STEP_BED_CHOICE = 0,
    STEP_DAYNIGHT_CUTSCENE,
@@ -108,9 +71,106 @@ enum
    STEP_END_SAD2,
    STEP_END_GOOD,
    SCRIPT_STEP_COUNT
+} StepId;
+
+typedef enum
+{
+   STATE_CONTROLS,
+   STATE_SCRIPT
+} GameState;
+
+typedef struct
+{
+   StepType type;
+   const char *art_path; /* NULL = keep whatever art is already on screen */
+   const char *prompt; /* STEP_CHOICE only */
+   int yes_step; /* STEP_CHOICE only */
+   int no_step; /* STEP_CHOICE only */
+   int next_step; /* STEP_CUTSCENE only */
+   bool show_gif; /* STEP_END only */
+} ScriptStep;
+
+/* --- Function declarations:: --------------------------------------------- */
+static bool AttachChoiceMenu(void);
+static bool BuildArtWindow(void);
+static bool BuildChoiceWindows(void);
+static bool CreateChoiceMenu(void);
+static void ControlsLayout(int *start_y, int *start_x);
+static void DrawArtAnimated(void);
+static void DrawArtStatic(void);
+static void DrawChoiceMarker(void);
+static void DrawControlsAnimated(void);
+static void DrawControlsStatic(void);
+static void DrawCredits(void);
+static int DrawPauseMenu(void);
+static void DrawPopup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x);
+static void DrawPrompt(const char *prompt);
+static void HideChoiceMenu(void);
+static void InputChoiceMenu(int c);
+static bool InputHandleGlobal(int c);
+static void LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x);
+static bool LoadArt(const char *path);
+static void OnNo(const char *name);
+static void OnYes(const char *name);
+static void PlayChoice(const ScriptStep *step);
+static void PlayCutscene(const ScriptStep *step);
+static void PlayEnding(const ScriptStep *step);
+static void PlayFlowerGif(int loops);
+static void RedrawCurrentState(void);
+static void ResizeCurrentState(void);
+static void RmChoiceMenu(void);
+static void RunScript(void);
+static void WaitForContinue(void);
+
+/* --- Globals:: ------------------------------------------------------------*/
+static int anim_char = 0;
+static int anim_line = 0;
+static wchar_t art_buffer[ART_HEIGHT][ART_WIDTH + 1];
+static bool art_loaded = false;
+static WINDOW *art_window = NULL;
+static char *blank_desc[] = { S_BLANK };
+static char *choices[] = { S_YES, S_NO };
+static WINDOW *choice_menu_window = NULL;
+static WINDOW *choice_menu_subwindow = NULL;
+
+static const wchar_t *controls[] =
+{
+   S_CONTROLLER,
+   L"",
+   L"k / <up>: move up ",
+   L"j / <down>: move down",
+   L"z / <enter>: select",
+   L"q: quit "
 };
 
-static const script_step script_steps[SCRIPT_STEP_COUNT] =
+static const int controls_lines = ARRAY_SIZE(controls);
+
+static const wchar_t *credits[] =
+{
+   L"  𝓼𝓹𝓪𝓬𝓮𝓯𝓵𝓸𝔀𝓮𝓻³⁰⁰¹  ",
+   L"",
+   L"thank you for playing,"
+};
+
+static const int credits_lines = ARRAY_SIZE(credits);
+static int current_step = STEP_BED_CHOICE;
+static GameState current_game_state = STATE_CONTROLS;
+static int dialog_count = 0;
+static MENU *dialog_menu = NULL;
+static ITEM **dialog_items = NULL;
+
+static const char *const flower_gif_frames[FLOWER_GIF_FRAME_COUNT] =
+{
+   "txt_scn/txt_scn_flower_frame_01.txt",
+   "txt_scn/txt_scn_flower_frame_02.txt",
+   "txt_scn/txt_scn_flower_frame_03.txt"
+};
+
+static bool is_controls_drawn = false;
+static bool is_game_running = true;
+static int pending_step_target = -1;
+
+static const ScriptStep script_steps[SCRIPT_STEP_COUNT] =
 {
    [STEP_BED_CHOICE] =
    {
@@ -203,83 +263,6 @@ static const script_step script_steps[SCRIPT_STEP_COUNT] =
       .show_gif = true,
    },
 };
-
-/* --- Function declarations:: --------------------------------------------- */
-static bool AttachChoiceMenu(void);
-static bool BuildArtWindow(void);
-static bool BuildChoiceWindows(void);
-static bool CreateChoiceMenu(void);
-static void ControlsLayout(int *start_y, int *start_x);
-static void DrawArtAnimated(void);
-static void DrawArtStatic(void);
-static void DrawChoiceMarker(void);
-static void DrawControlsAnimated(void);
-static void DrawControlsStatic(void);
-static void DrawCredits(void);
-static int DrawPauseMenu(void);
-static void DrawPopup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x);
-static void DrawPrompt(const char *prompt);
-static void HideChoiceMenu(void);
-static void InputChoiceMenu(int c);
-static bool InputHandleGlobal(int c);
-static void LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x);
-static bool LoadArt(const char *path);
-static void OnNo(const char *name);
-static void OnYes(const char *name);
-static void PlayChoice(const script_step *step);
-static void PlayCutscene(const script_step *step);
-static void PlayEnding(const script_step *step);
-static void PlayFlowerGif(int loops);
-static void RedrawCurrentState(void);
-static void ResizeCurrentState(void);
-static void RmChoiceMenu(void);
-static void RunScript(void);
-static void WaitForContinue(void);
-
-/* --- Globals:: ------------------------------------------------------------*/
-static int dialog_count = 0;
-static int anim_char = 0;
-static int anim_line = 0;
-static bool is_controls_drawn = false;
-static bool is_game_running = true;
-static char *choices[] = { S_YES, S_NO };
-static MENU *dialog_menu = NULL;
-static ITEM **dialog_items = NULL;
-static WINDOW *choice_menu_window = NULL;
-static WINDOW *choice_menu_subwindow = NULL;
-static int current_step = STEP_BED_CHOICE;
-static int pending_step_target = -1;
-
-static const char *const flower_gif_frames[FLOWER_GIF_FRAME_COUNT] =
-{
-   "txt_scn/txt_scn_flower_frame_01.txt",
-   "txt_scn/txt_scn_flower_frame_02.txt",
-   "txt_scn/txt_scn_flower_frame_03.txt",
-};
-
-static const wchar_t *controls[] =
-{
-   S_CONTROLLER,
-   L"",
-   L"k / <up>: move up ",
-   L"j / <down>: move down",
-   L"z / <enter>: select",
-   L"q: quit "
-};
-static const int controls_lines = ARRAY_SIZE(controls);
-
-static const wchar_t *credits[] =
-{
-   L"  spaceflower3001  ",
-   L"",
-   L"thank you for playing,",
-};
-static const int credits_lines = ARRAY_SIZE(credits);
-
-typedef enum { STATE_CONTROLS, STATE_SCRIPT } game_state;
-static game_state current_game_state = STATE_CONTROLS;
-
-static char *blank_desc[] = { S_BLANK };
 
 /* --- Layout helpers:: ---------------------------------------------------- */
 static void
@@ -478,6 +461,30 @@ OnNo(const char *name)
 }
 
 static void
+DrawChoiceMarker(void)
+{
+   ITEM *cur;
+   int i;
+   int sel;
+   if (dialog_menu == NULL || choice_menu_window == NULL)
+      return;
+   cur = current_item(dialog_menu);
+   if (!cur)
+      return;
+   sel = item_index(cur);
+   for (i = 0; i < dialog_count; i++)
+   {
+      int row = i - top_row(dialog_menu) + 1;
+      if (row < 1 || row > 4)
+         continue;
+      if (i == sel)
+          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_SELECT);
+      else
+          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_BLANK_SPACE);
+   }
+}
+
+static void
 InputChoiceMenu(int c)
 {
    if (dialog_menu == NULL)
@@ -524,30 +531,6 @@ InputChoiceMenu(int c)
    }
    if (choice_menu_window != NULL)
       wrefresh(choice_menu_window);
-}
-
-static void
-DrawChoiceMarker(void)
-{
-   ITEM *cur;
-   int i;
-   int sel;
-   if (dialog_menu == NULL || choice_menu_window == NULL)
-      return;
-   cur = current_item(dialog_menu);
-   if (!cur)
-      return;
-   sel = item_index(cur);
-   for (i = 0; i < dialog_count; i++)
-   {
-      int row = i - top_row(dialog_menu) + 1;
-      if (row < 1 || row > 4)
-         continue;
-      if (i == sel)
-          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_SELECT);
-      else
-          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_BLANK_SPACE);
-   }
 }
 
 static void
@@ -598,7 +581,6 @@ DrawControlsAnimated(void)
          {
             if (!is_game_running)
             {
-               active = false;
                break;
             }
             ControlsLayout(&start_y, &start_x);
@@ -643,17 +625,6 @@ DrawControlsAnimated(void)
    refresh();
 }
 
-static void
-DrawCredits(void)
-{
-   int start_y;
-   int start_x;
-   LayoutLines(credits, credits_lines, &start_y, &start_x);
-   clear();
-   for (int i = 0; i < credits_lines; ++i)
-      mvaddwstr(start_y + i, start_x, credits[i]);
-   refresh();
-}
 
 /* --- Pause popup:: ------------------------------------------------------- */
 static void
@@ -1017,7 +988,7 @@ PlayFlowerGif(int loops)
 
 /* --- Scene players:: ----------------------------------------------------- */
 static void
-PlayCutscene(const script_step *step)
+PlayCutscene(const ScriptStep *step)
 {
    HideChoiceMenu();
    clear();
@@ -1037,7 +1008,7 @@ PlayCutscene(const script_step *step)
 }
 
 static void
-PlayChoice(const script_step *step)
+PlayChoice(const ScriptStep *step)
 {
    if (step->art_path != NULL)
    {
@@ -1072,7 +1043,7 @@ PlayChoice(const script_step *step)
 }
 
 static void
-PlayEnding(const script_step *step)
+PlayEnding(const ScriptStep *step)
 {
    HideChoiceMenu();
    clear();
@@ -1097,11 +1068,23 @@ PlayEnding(const script_step *step)
 }
 
 static void
+DrawCredits(void)
+{
+   int start_y;
+   int start_x;
+   LayoutLines(credits, credits_lines, &start_y, &start_x);
+   clear();
+   for (int i = 0; i < credits_lines; ++i)
+      mvaddwstr(start_y + i, start_x, credits[i]);
+   refresh();
+}
+
+static void
 RunScript(void)
 {
    while (is_game_running)
    {
-      const script_step *step = &script_steps[current_step];
+      const ScriptStep *step = &script_steps[current_step];
       switch (step->type)
       {
       case STEP_CUTSCENE:
