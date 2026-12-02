@@ -1,10 +1,10 @@
 /*
- * _.c, main file for this game.
+ * _.c, main file 
  *
  * build a rocket ship to sail the stars
  *
  * LICENSE: TFL
- * ~ 2025, spaceflower3001, <spaceflower3001 at gmail dot com>
+ * ~ 2026, spaceflower3001, <spaceflower3001 at gmail dot com>
  */
 
 /* Please keep this at the top of the file. */
@@ -162,7 +162,7 @@ static const wchar_t *credits_text[] =
 
 /* Computes the number of elements in the credits array. */
 static const int credits_lines = ARRAY_SIZE(credits_text);
-static int current_scene = SCN_BED_CHOICE; // first scene is `txt_scn_bed`.
+static int current_scene = SCN_BED_CHOICE; // first scene is `txt_bed`.
 static GameState current_game_state = STATE_CONTROLS; // show the user controls first out of anything.
 static int dialog_count = 0;
 static MENU *dialog_menu = NULL;
@@ -171,9 +171,9 @@ static ITEM **dialog_items = NULL;
 /* Segmented animation for spaceflower3001 logo (Read only) */
 static const char *const flower_gif_frames[FLOWER_GIF_FRAME_COUNT] =
 {
-   "txt_scn/txt_scn_flower_frame_01.txt",
-   "txt_scn/txt_scn_flower_frame_02.txt",
-   "txt_scn/txt_scn_flower_frame_03.txt"
+   "txt/txt_flower_frame_01.txt",
+   "txt/txt_flower_frame_02.txt",
+   "txt/txt_flower_frame_03.txt"
 };
 
 static bool is_controls_drawn = false;
@@ -185,7 +185,7 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
    [SCN_BED_CHOICE] =
    {
       .type = STEP_CHOICE,
-      .art_path = "txt_scn/txt_scn_bed.txt",
+      .art_path = "txt/txt_bed.txt",
       .prompt = SYM_BED,
       .yes_step = SCN_WAKE,
       .no_step = SCN_DAY_AND_NIGHT,
@@ -193,19 +193,19 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
    [SCN_DAY_AND_NIGHT] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_day_night_cycle.txt",
+      .art_path = "txt/txt_day_night_cycle.txt",
       .next_step = SCN_BED_CHOICE, // loop back to the same question.
    },
    [SCN_WAKE] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_boy_wakes_up.txt",
+      .art_path = "txt/txt_boy_wakes_up.txt",
       .next_step = SCN_STAR,
    },
    [SCN_STAR] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_boy_looks_at_star.txt",
+      .art_path = "txt/txt_boy_looks_at_star.txt",
       .next_step = SCN_STAR_CHOICE,
    },
    [SCN_STAR_CHOICE] =
@@ -219,13 +219,13 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
    [SCN_MATERIALS] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_gathering_materials.txt",
+      .art_path = "txt/txt_gathering_materials.txt",
       .next_step = SCN_ROCKET_BUILD,
    },
    [SCN_ROCKET_BUILD] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_building_rocket.txt",
+      .art_path = "txt/txt_building_rocket.txt",
       .next_step = SCN_ROCKET_BUILD_CHOICE,
    },
    [SCN_ROCKET_BUILD_CHOICE] =
@@ -239,19 +239,19 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
    [SCN_LIFTOFF] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_rocket_liftoff.txt",
+      .art_path = "txt/txt_rocket_liftoff.txt",
       .next_step = SCN_END_JOY,
    },
    [SCN_BOY_WALKS_AWAY_SAD] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_boy_walks_away_sad.txt",
+      .art_path = "txt/txt_boy_walks_away_sad.txt",
       .next_step = SCN_END_SAD_01,
    },
    [SCN_ROCKET_CRUMBLES] =
    {
       .type = STEP_CUTSCENE,
-      .art_path = "txt_scn/txt_scn_rocket_crumbles.txt",
+      .art_path = "txt/txt_rocket_crumbles.txt",
       .next_step = SCN_END_SAD_02,
    },
    [SCN_END_SAD_01] =
@@ -269,7 +269,7 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
    [SCN_END_JOY] =
    {
       .type = STEP_END,
-      .art_path = "txt_scn/txt_scn_boy_smiles.txt",
+      .art_path = "txt/txt_boy_smiles.txt",
       .show_gif = true,
    },
 };

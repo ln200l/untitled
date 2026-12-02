@@ -1,5 +1,5 @@
 CFLAGS  = -g -Wall -Wextra -Werror -std=c99 $(shell pkg-config --cflags ncursesw menuw)
-LDLIBS  = $(shell pkg-config --libs ncursesw menuw)
+LDLIBS  = $(shell pkg-config --libs ncursesw menu)
 
 all: main
 
