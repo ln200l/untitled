@@ -28,94 +28,238 @@
    ~ build a rocket ship to sail the stars
 */
 
-/* Feature test macros must precede ALL includes: headers test them with #ifdef
- * as they are preprocessed, so defining one later has no effect. Needed for
- * the X/Open wide-character curses API (mvaddwstr, cchar_t, ...). */
-#define _XOPEN_SOURCE 700
 #define _XOPEN_SOURCE_EXTENDED 1
 
-#include <locale.h> /* Functions to set character encoding. */
-#include <menu.h> /* ncurses menu library. */
-#include <ncurses.h> /* Use extended curses library. */
+#include <curses.h>
+#include <locale.h>
+#include <menu.h>
+#include <ncurses.h>
 #include <stdbool.h>
-#include <stdlib.h> /* Standard C library. */
-#include <string.h> /* Standard string functions. */
-#include <wchar.h> /* Support for wide chars. */
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
 
-/* Determine number of elements in array. */
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
-
-/* Key mapping for clarity. */
+#define ART_HEIGHT 16
+#define ART_WIDTH 50
+#define FLOWER_GIF_FRAME_COUNT 3
 #define KEY_H 'h'
 #define KEY_J 'j'
 #define KEY_K 'k'
 #define KEY_L 'l'
 #define KEY_Q 'q'
+#define KEY_RETURN 10
 #define KEY_Z 'z'
-#define KEY_RETURN 10 /* Makes code more readable instead of using 10. */
-
-/* Column inside choice_menu_window where the selection marker is drawn. */
 #define MARKER_X 4
-
-/* Number of buttons in the pause popup. */
 #define POPUP_CHOICE_COUNT 2
-
-/* Symbols. */
-#define S_YES          "\u2726" /* ✦ */
-#define S_NO           "\u2a2f" /* ☒ */
-/* \u takes exactly 4 hex digits; codepoints above U+FFFF need \U + 8 digits. */
+#define PROMPT_COLS 2
 #define S_BED          "\U0001F6CF" /* 🛏 */
-#define S_BUILD        "\U0001F6E0" /* 🛠 */
-#define S_GO           "\U0001F30C" /* 🌌 */
-#define S_SELECT       "\u261c" /* ☜ */
-#define S_ROCKET       "\U0001F680" /* 🚀 */
-#define S_CONTROLLER   L"\U0001f3ae" /* 🎮 */
-#define S_SPARKLER     "\U0001F387" /* 🎇 */
 #define S_BLANK        ""
 #define S_BLANK_SPACE  " "
-#define PROMPT_COLS 2 /* Emoji are double-width. */
+#define S_BUILD        "\U0001F6E0" /* 🛠 */
+#define S_CONTROLLER   L"\U0001f3ae" /* 🎮 */
+#define S_GO           "\U0001F30C" /* 🌌 */
+#define S_NO           "\u2a2f" /* ☒ */
+#define S_ROCKET       "\U0001F680" /* 🚀 */
+#define S_SELECT       "\u261c" /* ☜ */
+#define S_SPARKLER     "\U0001F387" /* 🎇 */
+#define S_YES          "\u2726" /* ✦ */
+
+static wchar_t art_buffer[ART_HEIGHT][ART_WIDTH + 1];
+static bool art_loaded = false;
+static WINDOW *art_window = NULL;
 
 /* Handler stored in each menu item's user pointer. */
 typedef void (*choice_fn)(const char *);
 
-/* Function declarations. */
-static void print_choice(const char *name);
+/* --- Script data model:: ------------------------------------------------- */
+typedef enum
+{
+   STEP_CHOICE, /* Shows art (optional) + a yes/no prompt, branches. */
+   STEP_CUTSCENE, /* Shows art, waits for z/enter, advances to 'next_step'. */
+   STEP_END  /* Shows art/gif + credits, then ends the game. */
+} step_type;
+
+typedef struct
+{
+   step_type type;
+   const char *art_path; /* NULL = keep whatever art is already on screen */
+   const char *prompt;   /* STEP_CHOICE only */
+   int yes_step;          /* STEP_CHOICE only */
+   int no_step;           /* STEP_CHOICE only */
+   int next_step;         /* STEP_CUTSCENE only */
+   bool show_gif;          /* STEP_END only */
+} script_step;
+
+enum
+{
+   STEP_BED_CHOICE = 0,
+   STEP_DAYNIGHT_CUTSCENE,
+   STEP_WAKE_CUTSCENE,
+   STEP_STAR_CUTSCENE,
+   STEP_STAR_CHOICE,
+   STEP_MATERIALS_CUTSCENE,
+   STEP_ROCKET_BUILD_CUTSCENE,
+   STEP_ROCKET_CHOICE,
+   STEP_LIFTOFF_CUTSCENE,
+   STEP_SAD_WALK1_CUTSCENE,
+   STEP_SAD_WALK2_CUTSCENE,
+   STEP_END_SAD1,
+   STEP_END_SAD2,
+   STEP_END_GOOD,
+   SCRIPT_STEP_COUNT
+};
+
+static const script_step script_steps[SCRIPT_STEP_COUNT] =
+{
+   [STEP_BED_CHOICE] =
+   {
+      .type = STEP_CHOICE,
+      .art_path = "txt_scn/txt_scn_bed.txt",
+      .prompt = S_BED,
+      .yes_step = STEP_WAKE_CUTSCENE,
+      .no_step = STEP_DAYNIGHT_CUTSCENE,
+   },
+   [STEP_DAYNIGHT_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_day_night_cycle.txt",
+      .next_step = STEP_BED_CHOICE, /* Loop back to the same question. */
+   },
+   [STEP_WAKE_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_boy_wakes_up.txt",
+      .next_step = STEP_STAR_CUTSCENE,
+   },
+   [STEP_STAR_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_boy_looks_at_star.txt",
+      .next_step = STEP_STAR_CHOICE,
+   },
+   [STEP_STAR_CHOICE] =
+   {
+      .type = STEP_CHOICE,
+      .art_path = NULL, /* Keep the star art already on screen. */
+      .prompt = S_SPARKLER,
+      .yes_step = STEP_MATERIALS_CUTSCENE,
+      .no_step = STEP_SAD_WALK1_CUTSCENE,
+   },
+   [STEP_MATERIALS_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_gathering_materials.txt",
+      .next_step = STEP_ROCKET_BUILD_CUTSCENE,
+   },
+   [STEP_ROCKET_BUILD_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_building_rocket.txt",
+      .next_step = STEP_ROCKET_CHOICE,
+   },
+   [STEP_ROCKET_CHOICE] =
+   {
+      .type = STEP_CHOICE,
+      .art_path = NULL,
+      .prompt = S_ROCKET,
+      .yes_step = STEP_LIFTOFF_CUTSCENE,
+      .no_step = STEP_SAD_WALK2_CUTSCENE,
+   },
+   [STEP_LIFTOFF_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_rocket_liftoff.txt",
+      .next_step = STEP_END_GOOD,
+   },
+   [STEP_SAD_WALK1_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_boy_walks_away_sad.txt",
+      .next_step = STEP_END_SAD1,
+   },
+   [STEP_SAD_WALK2_CUTSCENE] =
+   {
+      .type = STEP_CUTSCENE,
+      .art_path = "txt_scn/txt_scn_rocket_crumbles.txt",
+      .next_step = STEP_END_SAD2,
+   },
+   [STEP_END_SAD1] =
+   {
+      .type = STEP_END,
+      .art_path = NULL,
+      .show_gif = false,
+   },
+   [STEP_END_SAD2] =
+   {
+      .type = STEP_END,
+      .art_path = NULL,
+      .show_gif = true,
+   },
+   [STEP_END_GOOD] =
+   {
+      .type = STEP_END,
+      .art_path = "txt_scn/txt_scn_boy_smiles.txt",
+      .show_gif = true,
+   },
+};
+
+/* --- Function declarations:: --------------------------------------------- */
 static void controls_layout(int *start_y, int *start_x);
-static void input_handle_controls(int c);
+static void layout_lines(const wchar_t *const *lines, int count, int *start_y, int *start_x);
 static bool input_handle_global(int c);
-static void input_choice_menu(int c);
 static bool build_choice_windows(void);
 static bool attach_choice_menu(void);
-static void init_choice_menu(void);
+static bool create_choice_menu(void);
+static void hide_choice_menu(void);
 static void rm_choice_menu(void);
 static void draw_controls_static(void);
 static void draw_controls_animated(void);
 static void draw_choice_marker(void);
-static void draw_prompt(void);
-static void draw_choice_menu(void);
+static void draw_prompt(const char *prompt);
+static void draw_credits(void);
 static void resize_current_state(void);
 static void draw_popup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x);
 static int draw_pause_menu(void);
 static void redraw_current_state(void);
+static void on_yes(const char *name);
+static void on_no(const char *name);
+static bool load_art(const char *path);
+static bool build_art_window(void);
+static void draw_art_static(void);
+static void draw_art_animated(void);
+static void play_flower_gif(int loops);
+static void wait_for_continue(void);
+static void input_choice_menu(int c);
+static void play_cutscene(const script_step *step);
+static void play_choice(const script_step *step);
+static void play_ending(const script_step *step);
+static void run_script(void);
 
+/* --- Globals:: ------------------------------------------------------------*/
 static int dialog_count = 0;
-static int anim_char = 0; /* Current char in the line. */
-static int anim_line = 0; /* Current line being printed. */
-static bool anim_active = false; /* True while anim is ongoing. */
+static int anim_char = 0;
+static int anim_line = 0;
+static bool anim_active = false;
 static bool is_controls_drawn = false;
 static bool is_game_running = true;
 static char *choices[] = { S_YES, S_NO };
-static const char *const script_prompts[] = { S_BED, S_SPARKLER, S_ROCKET };
-static int script_pos = 0;
-static MENU *dialog_menu = NULL; /* Pointer to a MENU structure. */
+static MENU *dialog_menu = NULL;
 static ITEM **dialog_items = NULL;
 static WINDOW *choice_menu_window = NULL;
 static WINDOW *choice_menu_subwindow = NULL;
+static int current_step = STEP_BED_CHOICE;
+static int pending_step_target = -1;
 
-/* Controls text table. */
-static const wchar_t *controls[] = /* Declare controls as wide strings. */
+static const char *const flower_gif_frames[FLOWER_GIF_FRAME_COUNT] = 
 {
-   /* Each entry is a pointer to a wide string. */
+   "txt_scn/txt_scn_flower_frame_01.txt",
+   "txt_scn/txt_scn_flower_frame_02.txt",
+   "txt_scn/txt_scn_flower_frame_03.txt",
+};
+
+static const wchar_t *controls[] =
+{
    S_CONTROLLER,
    L"",
    L"k / <up>: move up ",
@@ -123,45 +267,29 @@ static const wchar_t *controls[] = /* Declare controls as wide strings. */
    L"z / <enter>: select",
    L"q: quit "
 };
-
-/* Counting how many lines must be printed. */
 static const int controls_lines = ARRAY_SIZE(controls);
 
-/* Game state. */
-typedef enum
+static const wchar_t *credits[] =
 {
-   STATE_TEST,
-   STATE_TITLE,
-   STATE_CONTROLS,
-   STATE_GAME,
-   STATE_END
-} game_state;
+   L"~ spaceflower3001 ~",
+   L"",
+   L"thank you for playing",
+};
+static const int credits_lines = ARRAY_SIZE(credits);
 
-/* This array is used so that new_item has an empty description. */
-static char *blank_desc[] = { S_BLANK };
-
-/* Initialize current game state. */
+typedef enum { STATE_CONTROLS, STATE_SCRIPT } game_state;
 static game_state current_game_state = STATE_CONTROLS;
 
-/* Test function to see what choice is selected. */
-static void
-print_choice(const char *name)
-{
-   move(0, 0); /* Move position to top left. */
-   clrtoeol(); /* Clears the line from the current cursor to end of the line. */
-   mvprintw(0, 0, "-> %s", name);
-   refresh();
-}
+static char *blank_desc[] = { S_BLANK };
 
-/* Calc where to start printing controls on screen, so that the list of
- * controls is centerd both verically and horizontally. */
+/* --- Layout helpers:: -----------------------------------------------------*/
 static void
-controls_layout(int *start_y, int *start_x)
+layout_lines(const wchar_t *const *lines, int count, int *start_y, int *start_x)
 {
    int max_len = 0;
-   for (int i = 0; i < controls_lines; ++i)
+   for (int i = 0; i < count; ++i)
    {
-      int len = wcslen(controls[i]); /* 'len' holds length of each line in text table. */
+      int len = wcslen(lines[i]);
       if (len > max_len)
          max_len = len;
    }
@@ -169,30 +297,16 @@ controls_layout(int *start_y, int *start_x)
    int y_max;
    getmaxyx(stdscr, y_max, x_max);
    *start_x = (x_max - max_len) / 2;
-   *start_y = (y_max - controls_lines) / 2;
+   *start_y = (y_max - count) / 2;
 }
 
 static void
-input_handle_controls(int c)
+controls_layout(int *start_y, int *start_x)
 {
-   /* Leave controls. */
-   if (c == KEY_RETURN || c == KEY_Z)
-   {
-      current_game_state = STATE_TEST;
-      clear();
-      refresh();
-   }
-   else if (c == KEY_RESIZE)
-   {
-      clear();
-      refresh();
-      draw_controls_static();
-   }
+   layout_lines(controls, controls_lines, start_y, start_x);
 }
 
-/* Handles keys that mean the same thing in every state.
- * Returns true if the key was consumed and the caller must not
- * process it further. Clears is_game_running on a confirmed quit. */
+/* --- Global input / pause:: ---------------------------------------------- */
 static bool
 input_handle_global(int c)
 {
@@ -203,94 +317,12 @@ input_handle_global(int c)
    return true;
 }
 
-static void
-input_choice_menu(int c)
-{
-   /* The menu only exists in STATE_TEST. Without this, every ncurses call
-    * below is handed a NULL MENU and segfaults. */
-   if (dialog_menu == NULL)
-      return;
-   /* build_choice_windows() leaves both globals NULL when the terminal is too
-    * small. Every case except KEY_RESIZE would then be handed a NULL WINDOW,
-    * but KEY_RESIZE must still get through: it is what lets the menu come back
-    * once the terminal has been made big enough again. */
-   if (choice_menu_window == NULL && c != KEY_RESIZE)
-      return;
-   switch (c)
-   {
-      case KEY_J:
-      case KEY_DOWN:
-         /* REQ_NEXT_ITEM is the cyclic form of REQ_DOWN_ITEM: in a
-          * single-column menu the two are identical except at the ends, where
-          * this one wraps instead of returning E_REQUEST_DENIED. */
-         menu_driver(dialog_menu, REQ_NEXT_ITEM);
-         draw_choice_marker();
-         wrefresh(choice_menu_window); /* getch() doesn't refresh the dialog box. */
-         break;
-      /* Arrow keys and j/k support. */
-      case KEY_K:
-      case KEY_UP:
-         menu_driver(dialog_menu, REQ_PREV_ITEM); /* Cyclic form of REQ_UP_ITEM. */
-         draw_choice_marker();
-         wrefresh(choice_menu_window);
-         break;
-      /* KEY_RETURN and KEY_Z do the same thing. */
-      case KEY_RETURN:
-      case KEY_Z:
-      {
-         ITEM *cur = NULL;
-         cur = current_item(dialog_menu);
-         if (cur == NULL)
-             break;
-         choice_fn p = item_userptr(cur);
-         if (p)
-             p(item_name(cur));
-         break;
-      }
-      case KEY_RESIZE:
-      {
-         /* Rebuild the window pair at the new size and reattach the menu to it.
-          * attach_choice_menu() unposts before the old pair is deleted, so
-          * nothing here touches a window that has already been freed. */
-         if (!attach_choice_menu())
-            break;
-         /* Refresh windows in proper order. */
-         touchwin(stdscr); /* Mark stdscr for redraw. */
-         /* The prompt lives on stdscr at a row derived from the menu window,
-          * which just moved. clrtoeol() in draw_prompt() only clears the new
-          * row, so the old one has to go here. */
-         clear();
-         refresh(); /* Redraw stdscr. */
-         /* Repaints every row, so no stale marker can survive the repost. */
-         draw_choice_marker();
-         draw_prompt();
-         wrefresh(choice_menu_window); /* Redraw menu window including subwindow. */
-         break;
-      }
-   }
-   /* build_choice_windows() can fail on a tiny terminal; wrefresh(NULL) crashes. */
-   if (choice_menu_window != NULL)
-      wrefresh(choice_menu_window);
-}
-
-/* Create (or recreate) the menu window pair, clamped so newwin() cannot fail
- * on a tiny terminal. Any existing pair is erased and deleted first, so this is
- * safe to call both at init and on KEY_RESIZE. Unposts dialog_menu if it is
- * posted, so the caller MUST reattach and repost afterwards -- use
- * attach_choice_menu() rather than calling this directly. On failure both
- * globals are left NULL, the menu is left unposted, and false is returned. */
+/* --- Choice menu:: ------------------------------------------------------- */
 static bool
 build_choice_windows(void)
 {
-   /* A posted MENU keeps its own pointers to these two windows. delwin()ing
-    * them while the menu is still posted leaves those pointers dangling, and
-    * the next unpost_menu() then erases the menu from freed memory -- that is
-    * the resize segfault. Unpost FIRST, while the old windows are still valid.
-    * This is also what makes the later set_menu_win()/set_menu_sub() work at
-    * all: both return E_POSTED and change nothing on a posted menu. */
    if (dialog_menu != NULL)
       unpost_menu(dialog_menu);
-   /* Erase and delete old windows to prevent ghosting. */
    if (choice_menu_subwindow != NULL)
    {
       werase(choice_menu_subwindow);
@@ -303,12 +335,10 @@ build_choice_windows(void)
       delwin(choice_menu_window);
       choice_menu_window = NULL;
    }
-   refresh(); /* Drop any lingering artifacts from the old windows. */
+   refresh();
    int x_max = 0;
    int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
-   /* Clamp: newwin() returns NULL for non-positive dimensions, and every
-    * later wrefresh() would then crash. */
    int menu_w = x_max - 12;
    if (menu_w < 16)
       menu_w = 16;
@@ -325,22 +355,17 @@ build_choice_windows(void)
       choice_menu_window = NULL;
       return false;
    }
-   wbkgd(choice_menu_window, COLOR_PAIR(1)); /* Set choice_menu_window to golden. */
-   box(choice_menu_window, 0, 0); /* Draw border around choice_menu_window */
+   wbkgd(choice_menu_window, COLOR_PAIR(1));
+   box(choice_menu_window, 0, 0);
    return true;
 }
 
-/* Rebuild the window pair and point dialog_menu at it, then repost. Every
- * resize path goes through here so the unpost/delete/reattach/post order can
- * only be written once. Returns false when the terminal is too small; the menu
- * is then left unposted with both window globals NULL, which is a recoverable
- * state -- the retry in main() picks it up once the terminal grows. */
 static bool
 attach_choice_menu(void)
 {
    if (dialog_menu == NULL)
       return false;
-   if (!build_choice_windows()) /* Unposts before deleting the old pair. */
+   if (!build_choice_windows())
       return false;
    set_menu_win(dialog_menu, choice_menu_window);
    set_menu_sub(dialog_menu, choice_menu_subwindow);
@@ -348,78 +373,71 @@ attach_choice_menu(void)
    return true;
 }
 
+/* Tears down the window pair without freeing the ITEM/MENU objects themselves,
+ * used between scenes, where the menu will be shown again later with a
+ * different prompt but the same yes/no items. */
 static void
-init_choice_menu(void)
+hide_choice_menu(void)
 {
-   ITEM **dialog_choices = NULL; /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
-   int n_choices = 0; /* Store number of choices in the menu. */
-   /* Initialize items. */
-   n_choices = ARRAY_SIZE(choices); /* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
-   /* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
-   dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
-   if (dialog_choices == NULL)
+   if (dialog_menu != NULL)
+      unpost_menu(dialog_menu);
+   if (choice_menu_subwindow != NULL)
    {
-      endwin();
-      fprintf(stderr, "memory allocation failed for dialog_choices.");
-      return;
+      delwin(choice_menu_subwindow);
+      choice_menu_subwindow = NULL;
    }
+   if (choice_menu_window != NULL)
+   {
+      delwin(choice_menu_window);
+      choice_menu_window = NULL;
+   }
+}
+
+/* Builds the ITEM/MENU objects once at startup. The window pair (which changes
+ * size/position per scene) is built separately by attach_choice_menu() each
+ * time a STEP_CHOICE needs to show them. */
+static bool
+create_choice_menu(void)
+{
+   int n_choices = ARRAY_SIZE(choices);
+   ITEM **dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
+   if (dialog_choices == NULL)
+      return false;
    for (int i = 0; i < n_choices; ++i)
    {
-      /* blank_desc has ONE entry; blank_desc[i] read out of bounds at i == 1. */
-      dialog_choices[i] = new_item(choices[i], blank_desc[0]); /* Create new menu item in the array. */
+      dialog_choices[i] = new_item(choices[i], blank_desc[0]);
       if (dialog_choices[i] == NULL)
       {
-         endwin();
-         fprintf(stderr, "memory allocation failed for item %d ", i);
-         /* Free previously allocated items before exiting. */
-         for (int j = 0; j < i; j++)
+         for (int j = 0; j < i; ++j)
             free_item(dialog_choices[j]);
          free(dialog_choices);
-         return;
+         return false;
       }
-      set_item_userptr(dialog_choices[i], print_choice); /* Set user pointer. */
+      /* choices[] is { S_YES, S_NO }. */
+      if (i == 0)
+         set_item_userptr(dialog_choices[i], on_yes);
+      else 
+         set_item_userptr(dialog_choices[i], on_no);
    }
-   dialog_choices[n_choices] = (ITEM *)NULL; /* Set last entry in menu to NULL, to indicate end of the list. */
-   /* Create dialog menu. */
-   dialog_menu = new_menu((ITEM **)dialog_choices);
+   dialog_choices[n_choices] = NULL;
+   dialog_menu = new_menu(dialog_choices);
    if (dialog_menu == NULL)
    {
-      endwin();
-      fprintf(stderr, "memory allocation failed for dialog_menu "); /* Free allocated items and choices before exiting. */
       for (int i = 0; i < n_choices; ++i)
          free_item(dialog_choices[i]);
       free(dialog_choices);
-      return;
+      return false;
    }
-   /* Hand ownership to the globals so rm_choice_menu() can free them. */
    dialog_items = dialog_choices;
    dialog_count = n_choices;
-   /* Cyclic navigation: REQ_NEXT_ITEM / REQ_PREV_ITEM wrap at the ends unless
-    * O_NONCYCLIC is set. It is off by default; clear it explicitly so the
-    * wrapping cannot be silently broken by a later option change. */
    menu_opts_off(dialog_menu, O_NONCYCLIC);
-   /* set_menu_format() must be set before the first post_menu(): the format is
-    * baked into the posted layout. */
-   set_menu_format(dialog_menu, 4, 1); /* Set the number of visible rows and columns. */
-   /* Build the window pair and post (clamped; leaves both globals NULL and the
-    * menu unposted on failure, which main() retries after a resize). */
-   if (!attach_choice_menu())
-      return;
-   /* The controls screen is still painted on stdscr. Wipe it before drawing the
-    * prompt, which also lives on stdscr and would be erased with it. */
-   clear();
-   refresh();
-   draw_choice_marker(); /* Derive the marker from the menu's own state. */
-   draw_prompt(); /* Show the current script prompt above the menu window. */
-   refresh();
-   wrefresh(choice_menu_window); /* Refresh the menu window to show the menu. */
+   set_menu_format(dialog_menu, 4, 1);
+   return true;
 }
 
 static void
 rm_choice_menu(void)
 {
-   /* main() calls this unconditionally, so it must tolerate a menu that was
-    * never built (e.g. quitting straight out of STATE_CONTROLS). */
    if (dialog_menu != NULL)
    {
       unpost_menu(dialog_menu);
@@ -447,6 +465,109 @@ rm_choice_menu(void)
 }
 
 static void
+on_yes(const char *name)
+{
+   (void)name;
+   pending_step_target = script_steps[current_step].yes_step;
+}
+
+static void
+on_no(const char *name)
+{
+   (void)name;
+   pending_step_target = script_steps[current_step].no_step;
+}
+
+static void
+input_choice_menu(int c)
+{
+   if (dialog_menu == NULL)
+      return;
+   if (choice_menu_window == NULL && c != KEY_RESIZE)
+      return;
+   switch (c)
+   {
+      case KEY_J:
+      case KEY_DOWN:
+         menu_driver(dialog_menu, REQ_NEXT_ITEM);
+         draw_choice_marker();
+         wrefresh(choice_menu_window);
+         break;
+      case KEY_K:
+      case KEY_UP:
+         menu_driver(dialog_menu, REQ_PREV_ITEM);
+         draw_choice_marker();
+         wrefresh(choice_menu_window);
+         break;
+      case KEY_RETURN:
+      case KEY_Z:
+      {
+         ITEM *cur = current_item(dialog_menu);
+         if (cur == NULL)
+            break;
+         choice_fn p = item_userptr(cur);
+         if (p)
+            p(item_name(cur));
+         break;
+      }
+      case KEY_RESIZE:
+      {
+         if (!attach_choice_menu())
+            break;
+         touchwin(stdscr);
+         clear();
+         refresh();
+         draw_choice_marker();
+         draw_prompt(script_steps[current_step].prompt);
+         wrefresh(choice_menu_window);
+         break;
+      }
+   }
+   if (choice_menu_window != NULL)
+      wrefresh(choice_menu_window);
+}
+
+static void
+draw_choice_marker(void)
+{
+   ITEM *cur;
+   int i;
+   int sel;
+   if (dialog_menu == NULL || choice_menu_window == NULL)
+      return;
+   cur = current_item(dialog_menu);
+   if (!cur)
+      return;
+   sel = item_index(cur);
+   for (i = 0; i < dialog_count; i++)
+   {
+      int row = i - top_row(dialog_menu) + 1;
+      if (row < 1 || row > 4)
+         continue;
+      if (i == sel) 
+          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_SELECT);
+      else 
+          mvwprintw(choice_menu_window, row, MARKER_X, "%s", S_BLANK_SPACE);
+   }
+}
+
+static void
+draw_prompt(const char *prompt)
+{
+   if (choice_menu_window == NULL)
+      return;
+   int x_max = getmaxx(stdscr);
+   int prompt_y = getbegy(choice_menu_window) - 2;
+   if (prompt_y < 0)
+      prompt_y = 0;
+   move(prompt_y, 0);
+   clrtoeol();
+   mvprintw(prompt_y, (x_max - PROMPT_COLS) / 2, "%s", prompt);
+   refresh();
+}
+
+/* --- Controls screen:: --------------------------------------------------- */
+static void
 draw_controls_static(void)
 {
    int start_x;
@@ -467,16 +588,13 @@ draw_controls_animated(void)
    anim_active = true;
    anim_line = 0;
    anim_char = 0;
-   nodelay(stdscr, TRUE); /* getch() won't block. */
+   nodelay(stdscr, TRUE);
    clear();
    while (anim_active)
    {
-      int c = getch(); /* Check for user input. */
+      int c = getch();
       if (c != ERR)
       {
-         /* This function runs its own input loop, so it has to dispatch global
-          * keys itself: the main loop in main() never sees these keystrokes.
-          * Without this call nothing can ever clear is_game_running here. */
          if (input_handle_global(c))
          {
             if (!is_game_running)
@@ -484,9 +602,6 @@ draw_controls_animated(void)
                anim_active = false;
                break;
             }
-            /* Declined: the popup painted over the middle of the screen and
-             * then deleted its window, so repaint the lines finished so far
-             * before resuming, or the anim continues over the hole. */
             controls_layout(&start_y, &start_x);
             clear();
             for (int i = 0; i < anim_line; ++i)
@@ -495,7 +610,6 @@ draw_controls_animated(void)
          }
          else if (c == KEY_RESIZE)
          {
-            /* Recentre and repaint the lines finished so far. */
             controls_layout(&start_y, &start_x);
             clear();
             for (int i = 0; i < anim_line; ++i)
@@ -516,76 +630,33 @@ draw_controls_animated(void)
             anim_line++;
             anim_char = 0;
             if (anim_line >= controls_lines)
-            {
-               /* Anim complete. The state deliberately stays STATE_CONTROLS:
-                * leaving this screen is the user's decision, made by z/enter in
-                * input_handle_controls(). Flipping it here sent every later
-                * KEY_RESIZE to input_choice_menu(), which built the menu on top
-                * of the still-visible controls. */
                anim_active = false;
-            }
          }
          refresh();
          napms(17);
       }
    }
-   nodelay(stdscr, FALSE); /* Restore blocking getch() */
+   nodelay(stdscr, FALSE);
    if (!is_game_running)
-      return; /* Quitting from the pause menu: don't repaint. */
-   for (int i = 0; i < controls_lines; ++i) /* Iterate over each control line. */
-   {
+      return;
+   for (int i = 0; i < controls_lines; ++i)
       mvaddwstr(start_y + i, start_x, controls[i]);
-   }
    refresh();
 }
 
 static void
-draw_choice_marker(void)
+draw_credits(void)
 {
-   ITEM *cur;
-   int i;
-   int sel;
-   if (dialog_menu == NULL || choice_menu_window == NULL)
-      return;
-   cur = current_item(dialog_menu);
-   if (!cur)
-      return;
-   sel = item_index(cur);
-   for (i = 0; i < dialog_count; i++)
-   {
-      int row;
-      /* item_index() is the position in the full item array; top_row() is the
-       * array index currently shown at the top. Subtracting converts to a
-       * visible position, +1 skips the window border. */
-      row = i - top_row(dialog_menu) + 1;
-      /* Rows 0 and 5 are the border, and set_menu_format() gives 4 visible
-       * rows, so only 1..4 are writable. */
-      if (row < 1 || row > 4)
-         continue;
-      /* S_SELECT is a narrow string, so mvwprintw() not mvwaddwstr(). */
-      mvwprintw(choice_menu_window, row, MARKER_X, "%s",
-                        (i == sel) ? S_SELECT : S_BLANK_SPACE);
-   }
-}
-
-static void
-draw_prompt(void)
-{
-   if (choice_menu_window == NULL)
-      return;
-   /* Only the width is needed. getmaxyx() is a macro that ASSIGNS to both
-    * arguments, so a y_max that is never read afterwards is "set but not
-    * used" and -Werror rejects it. */
-   int x_max = getmaxx(stdscr);
-   int prompt_y = getbegy(choice_menu_window) - 2;
-   if (prompt_y < 0)
-      prompt_y = 0;
-   move(prompt_y, 0);
-   clrtoeol();
-   mvprintw(prompt_y, (x_max - PROMPT_COLS) / 2, "%s", script_prompts[script_pos]);
+   int start_y;
+   int start_x;
+   layout_lines(credits, credits_lines, &start_y, &start_x);
+   clear();
+   for (int i = 0; i < credits_lines; ++i)
+      mvaddwstr(start_y + i, start_x, credits[i]);
    refresh();
 }
 
+/* --- Pause popup:: ------------------------------------------------------- */
 static void
 draw_popup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x)
 {
@@ -620,7 +691,7 @@ draw_pause_menu(void)
    getmaxyx(stdscr, y_max, x_max);
    int start_x = (x_max - width) / 2;
    int start_y = (y_max - height) / 2;
-   int selected = 0; /* 0 = Yes, 1 = No */
+   int selected = 0;
    if (width > x_max)
       width = x_max;
    if (start_y < 0)
@@ -629,7 +700,7 @@ draw_pause_menu(void)
       start_x = 0;
    WINDOW *popup = newwin(height, width, start_y, start_x);
    if (popup == NULL)
-      return 0; /* Terminal too small for the popup; treat as "no". */
+      return 0;
    keypad(popup, TRUE);
    int yes_len = strlen(" yes ");
    int no_len = strlen(" no ");
@@ -644,226 +715,452 @@ draw_pause_menu(void)
    draw_popup(popup, selected, yes_x, no_x, quit_x);
    while (1)
    {
-      /* Get input. */
       int c = wgetch(popup);
-      /* Update selection. */
-      /* yes/no are laid out horizontally, so h/l and left/right are accepted
-       * as aliases for k/j and up/down. */
       if (c == KEY_J || c == KEY_DOWN || c == KEY_L || c == KEY_RIGHT)
          selected = (selected + 1) % POPUP_CHOICE_COUNT;
       if (c == KEY_K || c == KEY_UP || c == KEY_H || c == KEY_LEFT)
-         /* + COUNT - 1 keeps the left operand non-negative: C's % on a
-          * negative value yields a negative result, so (selected - 1) % 2
-          * would give -1 at index 0. */
          selected = (selected + POPUP_CHOICE_COUNT - 1) % POPUP_CHOICE_COUNT;
-      /* Select option on confirm. */
       if (c == KEY_Z || c == '\n')
       {
          delwin(popup);
          touchwin(stdscr);
          refresh();
-         if (selected == 0)
+         if (selected == 0) 
             return 1;
-         else
+         else 
             return 0;
       }
       if (c == KEY_RESIZE)
       {
          getmaxyx(stdscr, y_max, x_max);
-         clearok(stdscr, TRUE); /* Force full screen repaint. */
-         /* Clear screen so old popup border disappears, then rebuild and
-          * repaint what is underneath at the new size. The popup is modal, so
-          * nothing else in the program ever sees this KEY_RESIZE. */
+         clearok(stdscr, TRUE);
          clear();
          refresh();
          resize_current_state();
          popup_width = width;
-         if (popup_width > x_max - 2) /* Leave at least a 1-column margin. */
+         if (popup_width > x_max - 2)
             popup_width = x_max - 2;
-         if (popup_width < 1) /* wresize() fails on a non-positive width. */
+         if (popup_width < 1)
             popup_width = 1;
-         /* Recompute size. */
          start_x = (x_max - popup_width) / 2;
          start_y = (y_max - height) / 2;
          if (start_x < 0)
-            start_x = 0; /* Make sure it's never negative. */
+            start_x = 0;
          if (start_y < 0)
             start_y = 0;
          wresize(popup, height, popup_width);
-         /* Move and redraw window. */
          mvwin(popup, start_y, start_x);
          popup_width = getmaxx(popup);
          menu_width = yes_len + spacing + no_len;
          menu_x = (popup_width - menu_width) / 2;
          yes_x = menu_x;
          no_x = menu_x + yes_len + spacing;
-         /* strlen() is size_t (unsigned): without the cast a popup narrower
-          * than "quit?" underflows to a huge value instead of going negative. */
          quit_x = (popup_width - (int)strlen("quit?")) / 2;
          if (quit_x < 0)
             quit_x = 0;
          draw_popup(popup, selected, yes_x, no_x, quit_x);
-         continue; /* Go back to wgetch loop. */
+         continue;
       }
-      draw_popup(popup, selected, yes_x, no_x, quit_x); /* Show the new selection. */
+      draw_popup(popup, selected, yes_x, no_x, quit_x);
    }
    return 0;
 }
 
-/* Repaint the whole choice-menu screen: stdscr, the golden box, the marker and
- * the prompt. Needed after anything has painted over them, e.g. the pause
- * popup, which deletes its window without restoring what was underneath. */
-static void
-draw_choice_menu(void)
-{
-   if (choice_menu_window == NULL)
-      return;
-   touchwin(stdscr); /* Without this ncurses thinks the cells are still valid. */
-   refresh();
-   box(choice_menu_window, 0, 0);
-   draw_choice_marker();
-   draw_prompt();
-   wrefresh(choice_menu_window);
-}
-
-/* Repaint whatever the current state owns, at the current size. */
+/* --- Redraw / resize dispatch:: ------------------------------------------ */
 static void
 redraw_current_state(void)
 {
    switch (current_game_state)
    {
       case STATE_CONTROLS:
-         draw_controls_static(); /* Clears and recentres on its own. */
+         draw_controls_static();
          break;
-      case STATE_TEST:
+      case STATE_SCRIPT:
          clear();
          refresh();
-         draw_choice_menu();
-         break;
-      case STATE_TITLE:
-      case STATE_GAME:
-      case STATE_END:
+         if (art_window != NULL)
+            draw_art_static();
+         if (choice_menu_window != NULL)
+         {
+            box(choice_menu_window, 0, 0);
+            draw_choice_marker();
+            draw_prompt(script_steps[current_step].prompt);
+            wrefresh(choice_menu_window);
+         }
          break;
    }
 }
 
-/* Rebuild the current state's windows at the new terminal size, then repaint.
- * Only STATE_TEST owns windows that need resizing. */
 static void
 resize_current_state(void)
 {
-   if (current_game_state == STATE_TEST && dialog_menu != NULL)
-   {
-      /* Fails on a tiny terminal, leaving the menu unposted with NULL windows.
-       * Nothing to repaint in that case; main() retries once it grows. */
-      if (!attach_choice_menu())
-         return;
-   }
-   redraw_current_state();
-}
-
-int
-main(int argc, char *argv[])
-{
-   /* Initialize ncurses. */
-   setlocale(LC_ALL, ""); /* Support unicode utf-8 and wide chars, must be before initscr() */
-   initscr(); /* Initialize ncurses data structures. */
-   noecho(); /* Don't echo user input to the screen. */
-   cbreak(); /* Disable line buffering. */
-   curs_set(FALSE); /* Hide cursor. */
-   keypad(stdscr, TRUE); /* Enable function keys and special keys. */
-   /* If terminal does not support color. */
-   if (!has_colors())
-   {
-      endwin();
-      printf("Your terminal does not support colors. Please enable colors to play this game.\n");
-      return -1;
-   }
-   else
-   {
-      start_color();
-      init_color(COLOR_YELLOW, 1000, 792, 0);  /* Redefine yellow to be gold. */
-      init_pair(1, COLOR_YELLOW, COLOR_BLACK); /* Initialize color pair. */
-      bkgd(COLOR_PAIR(1)); /* Set the background text to be golden. */
-      clear();
-   }
-   /* Initialization. */
    switch (current_game_state)
    {
-      case STATE_TEST:
-         init_choice_menu();
-         break;
-      case STATE_TITLE:
-         break;
       case STATE_CONTROLS:
-         if (!is_controls_drawn)
-         {
-            draw_controls_animated();
-            is_controls_drawn = true;
-         }
-         else
-         {
-            draw_controls_static();
-         }
-         break;
-      case STATE_GAME:
-         break;
-      case STATE_END:
-         break;
+         draw_controls_static();
+         return;
+      case STATE_SCRIPT:
+         if (art_window != NULL)
+            build_art_window();
+         if (choice_menu_window != NULL)
+            attach_choice_menu();
+         redraw_current_state();
+         return;
    }
-   /* Main loop. */
+}
+
+/* Blocks until z/enter is pressed, handling quit and resize along the way.
+ * Used after every cutscene and after the controls screen. */
+static void
+wait_for_continue(void)
+{
    while (is_game_running)
    {
       int c = getch();
       if (input_handle_global(c))
       {
          if (!is_game_running)
-            break;
-         /* Declined: the popup painted over the middle of the screen and then
-          * deleted its window, so nothing underneath has been restored. */
+            return;
          redraw_current_state();
-         continue; /* declined - swallow the key */
+         continue;
       }
-      switch (current_game_state)
+      if (c == KEY_RETURN || c == KEY_Z)
+         return;
+      if (c == KEY_RESIZE)
+         resize_current_state();
+   }
+}
+
+/* --- Art loading / drawing:: ----------------------------------------------*/
+static bool
+load_art(const char *path)
+{
+   FILE *f = fopen(path, "r");
+   if (f == NULL)
+      return false;
+   char line[ART_WIDTH * 4 + 8];
+   int row = 0;
+   while (row < ART_HEIGHT && fgets(line, sizeof line, f) != NULL)
+   {
+      size_t len = strlen(line);
+      while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+         line[--len] = '\0';
+      mbstate_t state;
+      memset(&state, 0, sizeof state);
+      const char *src = line;
+      size_t n = mbsrtowcs(art_buffer[row], &src, ART_WIDTH, &state);
+      if (n == (size_t)-1)
+         n = 0;
+      art_buffer[row][n] = L'\0';
+      row++;
+   }
+   fclose(f);
+   while (row < ART_HEIGHT)
+      art_buffer[row++][0] = L'\0';
+   art_loaded = true;
+   return true;
+}
+
+static bool
+build_art_window(void)
+{
+   if (art_window != NULL)
+   {
+      werase(art_window);
+      delwin(art_window);
+      art_window = NULL;
+   }
+   refresh();
+   int x_max;
+   int y_max;
+   getmaxyx(stdscr, y_max, x_max);
+   int win_h = ART_HEIGHT + 2;
+   int win_w = ART_WIDTH + 2;
+   if (win_h > y_max)
+      win_h = y_max;
+   if (win_w > x_max)
+      win_w = x_max;
+   if (win_h < 1)
+      win_h = 1;
+   if (win_w < 1)
+      win_w = 1;
+   int start_x = (x_max - win_w) / 2;
+   int start_y = (y_max - win_h) / 2;
+   if (start_x < 0)
+      start_x = 0;
+   if (start_y < 0)
+      start_y = 0;
+   art_window = newwin(win_h, win_w, start_y, start_x);
+   if (art_window == NULL)
+      return false;
+   wbkgd(art_window, COLOR_PAIR(1));
+   box(art_window, 0, 0);
+   return true;
+}
+
+static void
+draw_art_static(void)
+{
+   if (art_window == NULL || !art_loaded)
+      return;
+   for (int i = 0; i < ART_HEIGHT; ++i)
+      mvwaddwstr(art_window, 1 + i, 1, art_buffer[i]);
+   wrefresh(art_window);
+}
+
+static void
+draw_art_animated(void)
+{
+   if (art_window == NULL || !art_loaded)
+      return;
+   int anim_row = 0;
+   int anim_col = 0;
+   bool active = true;
+   nodelay(stdscr, TRUE);
+   werase(art_window);
+   box(art_window, 0, 0);
+   wrefresh(art_window);
+   while (active)
+   {
+      int c = getch();
+      if (c != ERR)
       {
-         case STATE_TEST:
-            input_choice_menu(c);
-            break;
-         case STATE_TITLE:
-            break;
-         case STATE_CONTROLS:
-            input_handle_controls(c);
-            break;
-         case STATE_GAME:
-            mvprintw(0, 0, "game running...");
-            break;
-         case STATE_END:
-            break;
-      }
-      /* input_handle_controls() can flip the state to STATE_TEST inside the
-       * switch above, so build the menu lazily here, after dispatch. Doing it
-       * before the switch left the screen blank until the next keypress. */
-      if (current_game_state == STATE_TEST && dialog_menu == NULL)
-         init_choice_menu();
-      /* The terminal was too small for the window pair at some point, so the
-       * menu is sitting there unposted with NULL windows. Retry now that it may
-       * have grown; without this the choice box never comes back. */
-      else if (current_game_state == STATE_TEST && choice_menu_window == NULL)
-      {
-         if (attach_choice_menu())
+         if (input_handle_global(c))
          {
-            clear();
-            refresh();
-            draw_choice_marker();
-            draw_prompt();
+            if (!is_game_running)
+               break;
+            werase(art_window);
+            box(art_window, 0, 0);
+            for (int i = 0; i < anim_row; ++i)
+               mvwaddwstr(art_window, 1 + i, 1, art_buffer[i]);
+            wrefresh(art_window);
+         }
+         else if (c == KEY_RESIZE)
+         {
+            if (build_art_window())
+            {
+               anim_row = 0;
+               anim_col = 0;
+               werase(art_window);
+               box(art_window, 0, 0);
+               wrefresh(art_window);
+            }
          }
       }
-      /* Only STATE_TEST owns choice_menu_window; wrefresh(NULL) segfaults. */
-      if (choice_menu_window != NULL)
-         wrefresh(choice_menu_window);
+      if (anim_row < ART_HEIGHT)
+      {
+         if (art_buffer[anim_row][anim_col])
+         {
+            wchar_t tmp[2] = { art_buffer[anim_row][anim_col], L'\0' };
+            mvwaddwstr(art_window, 1 + anim_row, 1 + anim_col, tmp);
+            anim_col++;
+         }
+         else
+         {
+            anim_row++;
+            anim_col = 0;
+            if (anim_row >= ART_HEIGHT)
+               active = false;
+         }
+         wrefresh(art_window);
+         napms(1);
+      }
+   }
+   nodelay(stdscr, FALSE);
+   if (!is_game_running)
+      return;
+   draw_art_static();
+}
+
+/* Cycles the flower gif frames for `loops` full cycles, or until z/enter
+ * skips it. Reuses art_window/art_buffer -- callers must have already hidden
+ * the choice menu and cleared the screen. */
+static void
+play_flower_gif(int loops)
+{
+   build_art_window();
+   nodelay(stdscr, TRUE);
+   for (int loop = 0; loop < loops && is_game_running; ++loop)
+   {
+      for (int f = 0; f < FLOWER_GIF_FRAME_COUNT && is_game_running; ++f)
+      {
+         if (!load_art(flower_gif_frames[f]))
+            continue; /* Missing frame file: skip it rather than crash. */
+         draw_art_static();
+         for (int waited = 0; waited < 300 && is_game_running; waited += 20)
+         {
+            int c = getch();
+            if (c != ERR)
+            {
+               if (input_handle_global(c))
+               {
+                  if (!is_game_running)
+                     break;
+                  redraw_current_state();
+               }
+               else if (c == KEY_RETURN || c == KEY_Z)
+               {
+                  nodelay(stdscr, FALSE);
+                  return;
+               }
+               else if (c == KEY_RESIZE)
+               {
+                  build_art_window();
+                  draw_art_static();
+               }
+            }
+            napms(20);
+         }
+      }
+   }
+   nodelay(stdscr, FALSE);
+}
+
+/* --- Scene players:: ----------------------------------------------------- */
+static void
+play_cutscene(const script_step *step)
+{
+   hide_choice_menu();
+   clear();
+   refresh();
+   if (step->art_path != NULL)
+   {
+      load_art(step->art_path);
+      build_art_window();
+      draw_art_animated();
+      if (!is_game_running)
+         return;
+   }
+   wait_for_continue();
+   if (!is_game_running)
+      return;
+   current_step = step->next_step;
+}
+
+static void
+play_choice(const script_step *step)
+{
+   if (step->art_path != NULL)
+   {
+      clear();
+      refresh();
+      load_art(step->art_path);
+      build_art_window();
+      draw_art_animated();
+      if (!is_game_running)
+         return;
+   }
+   if (!attach_choice_menu())
+      return; /* terminal too small right now; run_script() retries us */
+   draw_prompt(step->prompt);
+   draw_choice_marker();
+   wrefresh(choice_menu_window);
+   pending_step_target = -1;
+   while (pending_step_target == -1 && is_game_running)
+   {
+      int c = getch();
+      if (input_handle_global(c))
+      {
+         if (!is_game_running)
+            return;
+         redraw_current_state();
+         continue;
+      }
+      input_choice_menu(c);
+   }
+   if (is_game_running)
+      current_step = pending_step_target;
+}
+
+static void
+play_ending(const script_step *step)
+{
+   hide_choice_menu();
+   clear();
+   refresh();
+   if (step->art_path != NULL)
+   {
+      load_art(step->art_path);
+      build_art_window();
+      draw_art_animated();
+      if (!is_game_running)
+         return;
+   }
+   if (step->show_gif)
+   {
+      play_flower_gif(3);
+      if (!is_game_running)
+         return;
+   }
+   draw_credits();
+   wait_for_continue();
+   abort();
+}
+
+static void
+run_script(void)
+{
+   while (is_game_running)
+   {
+      const script_step *step = &script_steps[current_step];
+      switch (step->type)
+      {
+         case STEP_CUTSCENE:
+            play_cutscene(step);
+            break;
+         case STEP_CHOICE:
+            play_choice(step);
+            break;
+         case STEP_END:
+            play_ending(step);
+            return;
+      }
+   }
+}
+
+/* --- Main:: -------------------------------------------------------------- */
+int
+main(int argc, char *argv[])
+{
+   setlocale(LC_ALL, "");
+   initscr();
+   noecho();
+   cbreak();
+   curs_set(FALSE);
+   keypad(stdscr, TRUE);
+   if (!has_colors())
+   {
+      endwin();
+      printf("Your terminal does not support colors. Please enable colors to play this game.\n");
+      return -1;
+   }
+   start_color();
+   init_color(COLOR_YELLOW, 1000, 792, 0);
+   init_pair(1, COLOR_YELLOW, COLOR_BLACK);
+   bkgd(COLOR_PAIR(1));
+   clear();
+   if (!create_choice_menu())
+   {
+      endwin();
+      fprintf(stderr, "failed to create choice menu\n");
+      return -1;
+   }
+   current_game_state = STATE_CONTROLS;
+   if (!is_controls_drawn)
+   {
+      draw_controls_animated();
+      is_controls_drawn = true;
+   }
+   if (is_game_running)
+      wait_for_continue();
+   if (is_game_running)
+   {
+      current_game_state = STATE_SCRIPT;
+      current_step = STEP_BED_CHOICE;
+      run_script();
    }
    rm_choice_menu();
-   endwin(); /* End curses. */
+   endwin();
    (void)argc;
    (void)argv;
    return 0;
