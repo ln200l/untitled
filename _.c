@@ -29,7 +29,9 @@
 */
 
 /* Check this see whether your program expects to use that standard, must be
- * placed before the include statements. */
+ * placed before the include statements. This is a feature test macro, tells C
+ * library to access extended X/Open and POSIX functions (like wide char and
+ * certain ncurses unicode functions. */
 #define _XOPEN_SOURCE_EXTENDED
 
 #include <locale.h>
@@ -56,9 +58,8 @@
 #define S_BED          "\u1f6cf" /* 🛏 */
 #define S_BUILD        "\u1f6e0" /* 🛠 */
 #define S_GO           "\u1f30c" /* 🎇 */
-#define S_SELECT       "\u1f680" /* ☜  */
-#define S_ROCKET       "\u261a"  /* 🚀 */
-#define S_HAND         "\u261c"  /* ☜  */
+#define S_SELECT       "\u261c"  /* ☜  */
+#define S_ROCKET       "\u1f680" /* 🚀 */
 #define S_CONTROLLER   L"\U0001f3ae" /* 🎮 */
 #define S_BLANK        ""
 #define S_BLANK_SPACE  " "
@@ -108,8 +109,8 @@ print_choice(char *name)
 static void
 draw_controls()
 {
-	static const wchar_t *controls[] =
-	{
+	static const wchar_t *controls[] = /* Declare controls as wide strings. */
+	{ /* Each entry is a pointer to a wide string. */
 		S_CONTROLLER,
 		L"",
 		L"k / <up>: move up ",
@@ -117,27 +118,30 @@ draw_controls()
 		L"z / <enter>: select",
 		L"q: quit "
 	};
-	int lines = ARRAY_SIZE(controls);
+	int lines = ARRAY_SIZE(controls); /* Counting how many lines must be printed. */
+	/* Determining the widest line. */
+	/* This loop computes the longest string length among all control lines. */
 	int max_len = 0;
 	for (int i = 0; i < lines; ++i)
 	{
-		int len = wcslen(controls[i]);
+		int len = wcslen(controls[i]); /* wsclen counts wide characters until the terminating L'\0' */
 		if (len > max_len)
-			max_len = len;
+			max_len = len; /* Value is later used to center the block horizontally. */
 	}
-	int x_max = 0;
-	int y_max = 0;
-	getmaxyx(stdscr, y_max, x_max);
+	int x_max = 0; /* Rows */
+	int y_max = 0; /* Columns */
+	getmaxyx(stdscr, y_max, x_max); /* Determine terminal size. */
+	/* Entire block is centered. */
 	int start_y = (y_max - lines) / 2;
 	int start_x = (x_max - max_len) / 2;
 	clear();
-	for (int i = 0; i < lines; ++i)
+	for (int i = 0; i < lines; ++i) /* Iterate over each control line. */
 	{
 		for (int j = 0; controls[i][j]; ++j)
 		{
-			mvaddnwstr(start_y + i, start_x + j, &controls[i][j], 1);
+			mvaddnwstr(start_y + i, start_x + j, &controls[i][j], 1); /* Print single wide char. */ /* Print single wide char. */
 			refresh();
-			napms(15);
+			napms(15); /* Pause execution for 15ms. */
 		}
 	}
 }
@@ -175,13 +179,13 @@ init_choice_menu()
 		dialog_choices[i] = new_item(choices[i], blank_desc[i]); /* Create new menu item in the array. */
 		if (dialog_choices[i] == NULL)
 		{
-            		endwin();
-            		fprintf(stderr, "memory allocation failed for item %d ", i);
-            		/* Free previously allocated items before exiting. */
-		   	for (int j = 0; j < i; j++)
+			endwin();
+			fprintf(stderr, "memory allocation failed for item %d ", i);
+			/* Free previously allocated items before exiting. */
+			for (int j = 0; j < i; j++)
 				free_item(dialog_choices[j]);
-		    	free(dialog_choices);
-		    	return;
+			free(dialog_choices);
+			return;
 		}
 		set_item_userptr(dialog_choices[i], print_choice); /* Set user pointer. */
 	}
@@ -211,7 +215,7 @@ init_choice_menu()
 	set_menu_format(dialog_menu, 4, 1); /* Set the number of visible rows and columns. */
 	post_menu(dialog_menu); /* Post the menu. */
 	mvwprintw(choice_menu_window, 2, 4, S_BLANK_SPACE); /* Print blank space. */
-	mvwprintw(choice_menu_window, 1, 4, S_HAND); /* Print hand symbol. */
+	mvwprintw(choice_menu_window, 1, 4, S_SELECT); /* Print hand symbol. */
 	refresh();
 	wrefresh(choice_menu_window); /* Refresh the menu window to show the menu. */
 }
@@ -226,7 +230,7 @@ input_choice_menu(int c)
 		case KEY_DOWN:
 			menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
 			mvwprintw(choice_menu_window, 1, 4, S_BLANK_SPACE);
-			mvwprintw(choice_menu_window, 2, 4, S_HAND);
+			mvwprintw(choice_menu_window, 2, 4, S_SELECT);
 			wrefresh(choice_menu_window); /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box. */
 			break;
 		/* Arrow keys and j/k support. */
@@ -234,7 +238,7 @@ input_choice_menu(int c)
 		case KEY_UP:
 			menu_driver(dialog_menu, REQ_UP_ITEM);
 			mvwprintw(choice_menu_window, 2, 4, S_BLANK_SPACE);
-			mvwprintw(choice_menu_window, 1, 4, S_HAND);
+			mvwprintw(choice_menu_window, 1, 4, S_SELECT);
 			wrefresh(choice_menu_window); /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
 			break;
 		/* KEY_RETURN and KEY_Z do the same thing. */
@@ -283,9 +287,9 @@ input_choice_menu(int c)
 			cur = current_item(dialog_menu); /* Get the currently selected item. */
 			int idx = item_index(cur); /* Get its index in the menu. */
 			if (idx == 0)
-				mvwprintw(choice_menu_window, 1, 4, S_HAND); /* First item. */
+				mvwprintw(choice_menu_window, 1, 4, S_SELECT); /* First item. */
 			else if (idx == 1)
-				mvwprintw(choice_menu_window, 2, 4, S_HAND); /* Second item */
+				mvwprintw(choice_menu_window, 2, 4, S_SELECT); /* Second item */
 			wrefresh(choice_menu_window); /* Redraw menu window including subwindow. */
 			break;
 	}
