@@ -252,7 +252,7 @@ main(int argc, char **argv)
 				getmaxyx(stdscr, y_max, x_max);
 
 				/* Create a new window for the menu. */
-				WINDOW* menu_win = newwin(6, x_max - 12, y_max - 8, 5);
+				menu_win = newwin(6, x_max - 12, y_max - 8, 5);
 				wbkgd(menu_win, COLOR_PAIR(1)); 	/* Set menu_win to golden. */
 				box(menu_win, 0, 0); 			/* Draw border around menu_win */
 
@@ -264,6 +264,7 @@ main(int argc, char **argv)
 				refresh(); 	    		/* Refresh standard screen */
 				wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
 				break;
+			/* Arrow keys and j/k support. */
 			case KEY_J:
 			case KEY_DOWN:
 				menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
@@ -282,8 +283,6 @@ main(int argc, char **argv)
 				cur = current_item(dialog_menu); 	/* Retrieve currently selected item, sign it to cur */
 				p = item_userptr(cur);       		/* Retrieve pointer item, assign to p. */
 				p((char *)item_name(cur));   		/* This function is called with the item's name as an argument. */
-				/* pos_menu_cursor(dialog_menu);    	#<{(| Update and position menu cursor to the next item in the menu. |)}># */
-    				box(menu_win, 0, 0); 			/* Draw border around menu_win */
 				break;
 			}
 		}
