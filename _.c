@@ -25,7 +25,7 @@
 	~
 	~ spaceflower3001
 	~ 2024
-	~ spaceflower3001@gmail.com
+	~ contact@spaceflower3001.xyz
 	~ build a rocket ship to sail the stars
 */
 
@@ -166,7 +166,9 @@ main(int argc, char **argv)
 				refresh(); 	    
 				wrefresh(menu_win);
 				break;
+			/* KEY_RETURN and KEY_Z do the same thing. */
 			case KEY_RETURN:
+			case KEY_Z:
 			{	ITEM *cur;                   /* Single entry in a menu. */
 				void (*p)(char *); 	     /* Function pointer, points to away function that matches the signature. */
 				cur = current_item(my_menu); /* Retrieve currently selected item, sign it to cur */
