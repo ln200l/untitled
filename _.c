@@ -52,14 +52,16 @@
 #define KEY_RETURN 10
 
 /* Symbols. */
-#define s_yes    "\u2726" 	/* ✦  */
-#define s_no     "\u2a2f" 	/* ☒  */
-#define s_bed    "\u1f6cf"    	/* 🛏 */
-#define s_build  "\u1f6e0"  	/* 🛠 */
-#define s_go     "\u1f30c"     	/* 🎇 */
-#define s_select "\u1f680" 	/* ☜  */
-#define s_rocket "\u261a"  	/* 🚀 */
-#define s_blank  ""
+#define s_yes          "\u2726" 	/* ✦  */
+#define s_no           "\u2a2f" 	/* ☒  */
+#define s_bed          "\u1f6cf"    	/* 🛏 */
+#define s_build        "\u1f6e0"  	/* 🛠 */
+#define s_go           "\u1f30c"     	/* 🎇 */
+#define s_select       "\u1f680" 	/* ☜  */
+#define s_rocket       "\u261a"  	/* 🚀 */
+#define s_hand         "\u261c" 	/* ☜  */
+#define s_blank        ""
+#define s_blank_space  " "
 
 const bool EXIT = false; 	/* Const state. */
 
@@ -202,8 +204,7 @@ main(int argc, char **argv)
 	while((c = getch()) != KEY_Q)
 	{
 		switch(c)
-	        {	
-			case KEY_RESIZE:
+	        {	case KEY_RESIZE:
 				endwin();
 				clear();
 
@@ -268,11 +269,15 @@ main(int argc, char **argv)
 			case KEY_J:
 			case KEY_DOWN:
 				menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
+				mvwprintw(menu_win, 1, 4, s_blank_space);
+				mvwprintw(menu_win, 2, 4, s_hand);
 				wrefresh(menu_win); 			 /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
 				break;
 			case KEY_K:
 			case KEY_UP:
 				menu_driver(dialog_menu, REQ_UP_ITEM);
+				mvwprintw(menu_win, 2, 4, s_blank_space);
+				mvwprintw(menu_win, 1, 4, s_hand);
 				wrefresh(menu_win); 			/* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
 				break;
 			/* KEY_RETURN and KEY_Z do the same thing. */
