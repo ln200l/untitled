@@ -69,10 +69,11 @@ static void print_choice(char *name);
 static void controls_layout(int *start_y, int *start_x);
 static void draw_controls_static();
 static void draw_controls_animated();
-static void handle_controls_input(int c);
+static void input_handle_controls(int c);
 static void init_choice_menu();
-static int confirm_quit(void);
-static void choice_menu_destroy();
+static void rm_choice_menu();
+static void draw_popup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x);
+static int draw_pause_menu(void);
 
 static int dialog_count = 0;
 static bool is_controls_drawn = false;
@@ -170,7 +171,7 @@ draw_controls_animated()
 }
 
 static void
-handle_controls_input(int c)
+input_handle_controls(int c)
 {
 	/* Leave controls. */
 	if (c == KEY_RETURN || c == KEY_Z)
@@ -187,8 +188,32 @@ handle_controls_input(int c)
 	}
 }
 
+static void
+draw_popup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x)
+{
+	wclear(popup);
+	box(popup, 0, 0);
+	wbkgd(popup, COLOR_PAIR(1));
+	mvwprintw(popup, 2, quit_x, "quit?");
+	if (selected == 0)
+	{
+		wattron(popup, A_REVERSE);
+		mvwprintw(popup, 4, yes_x, " yes ");
+		wattroff(popup, A_REVERSE);
+		mvwprintw(popup, 4, no_x, " no ");
+	}
+	else
+	{
+		mvwprintw(popup, 4, yes_x, " yes ");
+		wattron(popup, A_REVERSE);
+		mvwprintw(popup, 4, no_x, " no ");
+		wattroff(popup, A_REVERSE);
+	}
+	wrefresh(popup);
+}
+
 static int
-confirm_quit(void)
+draw_pause_menu(void)
 {
 	int x_max;
 	int y_max;
@@ -197,58 +222,70 @@ confirm_quit(void)
 	getmaxyx(stdscr, y_max, x_max);
 	int start_y = (y_max - height) / 2;
 	int start_x = (x_max - width) / 2;
+	int selected = 0; /* 0 = Yes, 1 = No */
 	WINDOW *popup = newwin(height, width, start_y, start_x);
-	box(popup, 0, 0);
-	wbkgd(popup, COLOR_PAIR(1)); /* All text in gold. */
-	mvwprintw(popup, 2, 6, "quit?");
-	mvwprintw(popup, 4, 5, "[y] yes [n] no");
-	wrefresh(popup);
 	keypad(popup, TRUE);
+	int popup_width = getmaxx(popup);
+	int yes_len = strlen(" yes ");
+	int no_len = strlen(" no ");
+	int spacing = 3;
+	int menu_width = yes_len + spacing + no_len;
+	int menu_x = (popup_width - menu_width) / 2;
+	int yes_x = menu_x;
+	int no_x = menu_x + yes_len + spacing;
+	int quit_x = (popup_width - strlen("quit?")) / 2;
+	mvwprintw(popup, 2, quit_x, "quit?");
+	draw_popup(popup, selected, yes_x, no_x, quit_x);
 	while (1)
 	{
+		/* Get input. */
 		int c = wgetch(popup);
+		/* Update selection. */
+		if (c == KEY_J || c == KEY_DOWN)
+			selected = 1;
+		if (c == KEY_K || c == KEY_UP)
+			selected = 0;
+		/* Select option on confirm. */
+		if (c == KEY_Z || c == '\n')
+		{
+			delwin(popup);
+			touchwin(stdscr);
+			refresh();
+			if (selected == 0)
+				return 1;
+			else
+				return 0;
+		}
 		if (c == KEY_RESIZE)
 		{
-			int popup_width = width;
+			getmaxyx(stdscr, y_max, x_max);
+			clearok(stdscr, TRUE); /* Forcve full screen repaint. */
+			/* Clear screen so old popup border disappears. */
+			clear();
+			refresh();
+			popup_width = width;
 			if (popup_width > x_max - 2) /* Leave at least a 1-column margin. */
 				popup_width = x_max - 2;
 			/* Recompute size. */
-			getmaxyx(stdscr, y_max, x_max);
 			int start_x = (x_max - popup_width) / 2;
+			int start_y = (y_max - height) / 2;
 			if (start_x < 0)
 				start_x = 0; /* Make sure it's never negative. */
-			int start_y = (y_max - height) / 2;
 			if (start_y < 0)
 				start_y = 0;
 			wresize(popup, height, popup_width);
-			mvwin(popup, start_y, start_x);
-			/* Clear underlying screen to remove old popup ghost. */
-			wclear(stdscr);
-			wrefresh(stdscr);
 			/* Move and redraw window. */
-			mvwin(popup, start_y, start_x); /* Move window to new center. */
-			wclear(popup); /* Clear old contents. */
-			box(popup, 0, 0);
-			wbkgd(popup, COLOR_PAIR(1)); /* All text in gold. */
-			mvwprintw(popup, 2, 6, "quit?");
-			mvwprintw(popup, 4, 5, "[y] yes [n] no");
-			wrefresh(popup);
+			mvwin(popup, start_y, start_x);
+			popup_width = getmaxx(popup);
+			menu_width = yes_len + spacing + no_len;
+			menu_x = (popup_width - menu_width) / 2;
+			yes_x = menu_x;
+			no_x = menu_x + yes_len + spacing;
+			quit_x = (popup_width - strlen("quit?")) / 2;
+			draw_popup(popup, selected, yes_x, no_x, quit_x);
 			continue; /* Go back to wgetch loop. */
 		}
-		if (c == 'y' || c == 'Y')
-		{
-			delwin(popup);
-			touchwin(stdscr);
-			refresh();
-			return 1;
-		}
-		if (c == 'n' || c == 'N' || c == 27)
-		{
-			delwin(popup);
-			touchwin(stdscr);
-			refresh();
-			return 0;
-		}
+		draw_popup(popup, selected, yes_x, no_x, quit_x);
 	}
 	return 0;
 }
@@ -265,7 +302,7 @@ init_choice_menu()
 	if (dialog_choices == NULL)
 	{
 		endwin();
-		fprintf(stderr, "memory allocation failed for dialog_choices ");
+		fprintf(stderr, "memory allocation failed for dialog_choices.");
 		return;
 	}
 	for (int i = 0; i < n_choices; ++i)
@@ -388,7 +425,7 @@ input_choice_menu(int c)
 }
 
 static void
-choice_menu_destroy()
+rm_choice_menu()
 {
 	unpost_menu(dialog_menu);
 	free_menu(dialog_menu);
@@ -455,9 +492,8 @@ main()
 		c = getch();
 		if (c == KEY_Q)
 		{
-			if (confirm_quit())
+			if (draw_pause_menu())
 				is_game_running = false;
-			break;
 		}
 		switch (current_game_state)
 		{
@@ -467,7 +503,7 @@ main()
 			case STATE_TITLE:
 				break;
 			case STATE_CONTROLS:
-				handle_controls_input(c);
+				input_handle_controls(c);
 				break;
 			case STATE_GAME:
 				mvprintw(0, 0, "game running...");
@@ -478,7 +514,7 @@ main()
 		/* refresh(); */
 		wrefresh(choice_menu_window); /* Refresh the menu window to show changes. */
 	}
-	choice_menu_destroy();
+	rm_choice_menu();
 	endwin(); /* End curses. */
 	return 0;
 }
