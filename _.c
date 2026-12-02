@@ -206,8 +206,11 @@ main(int argc, char **argv)
 	while((c = getch()) != KEY_Q)
 	{
 		switch(c)
-	        {	case KEY_RESIZE:
+	        {	
+			case KEY_RESIZE:
+
 				endwin();
+				refresh();
 				clear();
 
 				/* Initialize items. */
@@ -222,7 +225,7 @@ main(int argc, char **argv)
 					return -1;
 				}
 
-				for(int i = 0; i < n_choices; ++i)
+				for (int i = 0; i < n_choices; ++i)
 				{       dialog_choices[i] = new_item(choices[i], blank_desc[i]);    /* Create new menu item in the array. */
 					if (dialog_choices[i] == NULL)
 					{
