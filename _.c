@@ -49,15 +49,15 @@
 #define KEY_RETURN 10
 
 /* Symbols. */
-#define s_yes "\u2726" 	   /* ✦  */
-#define s_no "\u2a2f" 	   /* ☒  */
-#define s_bed "\u1f6cf"    /* 🛏 */
-#define s_build "\u1f6e0"  /* 🛠 */
-#define s_go "\u1f30c"     /* 🎇 */
-#define s_select "\u1f680" /* ☜  */
-#define s_rocket "\u261a"  /* 🚀 */
+#define s_yes "\u2726" 	   	/* ✦  */
+#define s_no "\u2a2f" 	   	/* ☒  */
+#define s_bed "\u1f6cf"    	/* 🛏 */
+#define s_build "\u1f6e0"  	/* 🛠 */
+#define s_go "\u1f30c"     	/* 🎇 */
+#define s_select "\u1f680" 	/* ☜  */
+#define s_rocket "\u261a"  	/* 🚀 */
 
-const bool EXIT = false; /* Const state. */
+const bool EXIT = false; 	/* Const state. */
 
 /* Game state. */
 typedef enum
@@ -80,7 +80,7 @@ char *choices[] = {
 			NULL
                   };
 
-game_state current_game_state = STATE_TEST; /* Initialize current game state. */
+game_state current_game_state = STATE_TEST; 	/* Initialize current game state. */
 
 /* Test function to see what choice is selected. */
 void
@@ -104,8 +104,8 @@ main(int argc, char **argv)
 	int c; 			     /* User input capture, used for getch() */
 	int i; 			     /* Loop counter. */
         int n_choices; 		     /* Store number of choices in the menu. */
-	ITEM **my_items; 	     /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
-	MENU *my_menu; 	 	     /* Pointer to a MENU structure, my_menu will create and manage the items. */
+	ITEM **dialog_choices; 	     /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
+	MENU *dialog_menu; 	     /* Pointer to a MENU structure, dialog_menu will create and manage the items. */
 
 	/* If terminal does not support color. */
 	if (!has_colors())
@@ -117,25 +117,25 @@ main(int argc, char **argv)
 	else
 	{
 		start_color();
-		init_color(COLOR_YELLOW, 1000, 792, 0);  /* Redefine yellow to be a golden color. */
-		init_pair(1, COLOR_YELLOW, COLOR_BLACK); /* Initialize color pair. */
-		bkgd(COLOR_PAIR(1)); 			 /* Set the background text to be golden. */
+		init_color(COLOR_YELLOW, 1000, 792, 0); 	/* Redefine yellow to be a golden color. */
+		init_pair(1, COLOR_YELLOW, COLOR_BLACK); 	/* Initialize color pair. */
+		bkgd(COLOR_PAIR(1)); 			 	/* Set the background text to be golden. */
 		clear();
 	}
 
 	/* Initialize items. */
-        n_choices = ARRAY_SIZE(choices); 			   /* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
+        n_choices = ARRAY_SIZE(choices); 	/* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
 
  	/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
-        my_items = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *)); 
+        dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
         for(i = 0; i < n_choices; ++i)
-	{       my_items[i] = new_item(choices[i], choices[i]);    /* Create new menu item in the array. */
-		set_item_userptr(my_items[i], func);               /* Set user pointer. */
+	{       dialog_choices[i] = new_item(choices[i], choices[i]);    /* Create new menu item in the array. */
+		set_item_userptr(dialog_choices[i], func);               /* Set user pointer. */
 	}
-	my_items[n_choices] = (ITEM *)NULL; 			   /* Set last entry in the menu to NULL, to indicate the end of the list. */
+	dialog_choices[n_choices] = (ITEM *)NULL; 			 /* Set last entry in the menu to NULL, to indicate the end of the list. */
 
-	/* Create menu. */
-	my_menu = new_menu((ITEM **)my_items);
+	/* Create dialog menu. */
+	dialog_menu = new_menu((ITEM **)dialog_choices);
 
 	/* Retrieve dimensions of the given window. */
 	int y_max, x_max;
@@ -143,52 +143,52 @@ main(int argc, char **argv)
 
     	/* Create a new window for the menu */
   	WINDOW* menu_win = newwin(6, x_max - 12, y_max - 8, 5);
-    	wbkgd(menu_win, COLOR_PAIR(1)); /* Set menu_win to golden. */
-    	box(menu_win, 0, 0); 		/* Draw border around menu_win */
+    	wbkgd(menu_win, COLOR_PAIR(1)); 	/* Set menu_win to golden. */
+    	box(menu_win, 0, 0); 			/* Draw border around menu_win */
 
-	set_menu_win(my_menu, menu_win);  			      /* Set the menu to be displayed in the new window. */
-	set_menu_sub(my_menu, derwin(menu_win, 4, x_max - 14, 1, 1)); /* Create a sub-window for the menu items. */
-	set_menu_format(my_menu, 4, 1); 			      /* Set the number of visible rows and columns. */
-	
-	post_menu(my_menu); /* Post the menu. */
-	refresh(); 	    /* Refresh standard screen */
-	wrefresh(menu_win); /* Refresh the menu window to show the menu. */
+	set_menu_win(dialog_menu, menu_win);  			          	/* Set the menu to be displayed in the new window. */
+	set_menu_sub(dialog_menu, derwin(menu_win, 4, x_max - 14, 1, 1)); 	/* Create a sub-window for the menu items. */
+	set_menu_format(dialog_menu, 4, 1); 			      		/* Set the number of visible rows and columns. */
+
+	post_menu(dialog_menu); 	/* Post the menu. */
+	refresh(); 	    		/* Refresh standard screen */
+	wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
 
 	/* Main loop. */
 	while((c = getch()) != KEY_Q)
 	{       switch(c)
 	        {	case KEY_J:
-				menu_driver(my_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
-				refresh(); 	    
-				wrefresh(menu_win); 
+				menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
+				refresh();
+				wrefresh(menu_win);
 				break;
 			case KEY_K:
-				menu_driver(my_menu, REQ_UP_ITEM);
-				refresh(); 	    
+				menu_driver(dialog_menu, REQ_UP_ITEM);
+				refresh();
 				wrefresh(menu_win);
 				break;
 			/* KEY_RETURN and KEY_Z do the same thing. */
 			case KEY_RETURN:
 			case KEY_Z:
-			{	ITEM *cur;                   /* Single entry in a menu. */
-				void (*p)(char *); 	     /* Function pointer, points to away function that matches the signature. */
-				cur = current_item(my_menu); /* Retrieve currently selected item, sign it to cur */
-				p = item_userptr(cur);       /* Retrieve pointer item, assign to p. */
-				p((char *)item_name(cur));   /* This function is called with the item's name as an argument. */
-				pos_menu_cursor(my_menu);    /* Update and position menu cursor to the next item in the menu. */
+			{	ITEM *cur;                   		/* Single entry in a menu. */
+				void (*p)(char *); 	     		/* Function pointer, points to away function that matches the signature. */
+				cur = current_item(dialog_menu); 	/* Retrieve currently selected item, sign it to cur */
+				p = item_userptr(cur);       		/* Retrieve pointer item, assign to p. */
+				p((char *)item_name(cur));   		/* This function is called with the item's name as an argument. */
+				pos_menu_cursor(dialog_menu);    	/* Update and position menu cursor to the next item in the menu. */
 				break;
 			}
 			break;
 		}
-		wrefresh(menu_win); /* Refresh the menu window to show changes. */
+		wrefresh(menu_win); 	/* Refresh the menu window to show changes. */
 	}
 
 	/* Clean up. */
-	unpost_menu(my_menu); 	       /* Remove menu from screen. */
-	for(i = 0; i < n_choices; ++i) /* Free memoryh for each menu item */
-		free_item(my_items[i]);
-	free_menu(my_menu); 	       /* Free memory of the memory itself. */
-	endwin(); 		       /* End curses. */
+	unpost_menu(dialog_menu);   		/* Remove menu from screen. */
+	for(i = 0; i < n_choices; ++i) 		/* Free memory for each menu item */
+		free_item(dialog_choices[i]);
+	free_menu(dialog_menu); 	        /* Free memory of the memory itself. */
+	endwin(); 		                /* End curses. */
 
 	return 0;
 }
