@@ -71,6 +71,7 @@ static void draw_controls_static();
 static void draw_controls_animated();
 static void handle_controls_input(int c);
 static void init_choice_menu();
+static int confirm_quit(void);
 static void choice_menu_destroy();
 
 static int dialog_count = 0;
@@ -131,7 +132,7 @@ controls_layout(int *start_y, int *start_x)
 		if (len > max_len)
 			max_len = len;
 	}
-	int y_max; 
+	int y_max;
 	int x_max;
 	getmaxyx(stdscr, y_max, x_max);
 	*start_y = (y_max - control_lines) / 2;
@@ -184,6 +185,72 @@ handle_controls_input(int c)
 		refresh();
 		draw_controls_static();
 	}
+}
+
+static int
+confirm_quit(void)
+{
+	int x_max;
+	int y_max;
+	int height = 7;
+	int width = 28;
+	getmaxyx(stdscr, y_max, x_max);
+	int start_y = (y_max - height) / 2;
+	int start_x = (x_max - width) / 2;
+	WINDOW *popup = newwin(height, width, start_y, start_x);
+	box(popup, 0, 0);
+	wbkgd(popup, COLOR_PAIR(1)); /* All text in gold. */
+	mvwprintw(popup, 2, 6, "quit?");
+	mvwprintw(popup, 4, 5, "[y] yes [n] no");
+	wrefresh(popup);
+	keypad(popup, TRUE);
+	while (1)
+	{
+		int c = wgetch(popup);
+		if (c == KEY_RESIZE)
+		{
+			int popup_width = width;
+			if (popup_width > x_max - 2) /* Leave at least a 1-column margin. */
+				popup_width = x_max - 2;
+			/* Recompute size. */
+			getmaxyx(stdscr, y_max, x_max);
+			int start_x = (x_max - popup_width) / 2;
+			if (start_x < 0)
+				start_x = 0; /* Make sure it's never negative. */
+			int start_y = (y_max - height) / 2;
+			if (start_y < 0)
+				start_y = 0;
+			wresize(popup, height, popup_width);
+			mvwin(popup, start_y, start_x);
+			/* Clear underlying screen to remove old popup ghost. */
+			wclear(stdscr);
+			wrefresh(stdscr);
+			/* Move and redraw window. */
+			mvwin(popup, start_y, start_x); /* Move window to new center. */
+			wclear(popup); /* Clear old contents. */
+			box(popup, 0, 0);
+			wbkgd(popup, COLOR_PAIR(1)); /* All text in gold. */
+			mvwprintw(popup, 2, 6, "quit?");
+			mvwprintw(popup, 4, 5, "[y] yes [n] no");
+			wrefresh(popup);
+			continue; /* Go back to wgetch loop. */
+		}
+		if (c == 'y' || c == 'Y')
+		{
+			delwin(popup);
+			touchwin(stdscr);
+			refresh();
+			return 1;
+		}
+		if (c == 'n' || c == 'N' || c == 27)
+		{
+			delwin(popup);
+			touchwin(stdscr);
+			refresh();
+			return 0;
+		}
+	}
+	return 0;
 }
 
 static void
@@ -388,7 +455,8 @@ main()
 		c = getch();
 		if (c == KEY_Q)
 		{
-			is_game_running = false;
+			if (confirm_quit())
+				is_game_running = false;
 			break;
 		}
 		switch (current_game_state)
