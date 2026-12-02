@@ -36,7 +36,10 @@
 #include <locale.h>
 #include <menu.h>
 #include <ncurses.h> 	/* Use extended curses library. */
+#include <signal.h>
 #include <stdlib.h>
+
+
 
 /* Determine number of element in array. */
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
@@ -70,10 +73,14 @@ typedef enum
 	STATE_END
 } game_state;
 
+
+
 /* Function declarations. */
 /* Test function to see what choice is selected. */
 void
 func(char *name);
+
+
 
 char *choices[] = {
                         s_yes,
@@ -93,7 +100,9 @@ func(char *name)
 {	move(0, 0);
 	clrtoeol(); 	/* Clears the line from the current cursor to end of the line. */
 	mvprintw(0, 0, "item selected is : %s", name);
+	refresh();
 }
+
 
 int
 main(int argc, char **argv)
@@ -107,10 +116,14 @@ main(int argc, char **argv)
 	keypad(stdscr, TRUE);        /* Enable function keys and special keys. */
 
 	int c; 			     /* User input capture, used for getch() */
-	int i; 			     /* Loop counter. */
         int n_choices; 		     /* Store number of choices in the menu. */
 	ITEM **dialog_choices; 	     /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
 	MENU *dialog_menu; 	     /* Pointer to a MENU structure, dialog_menu will create and manage the items. */
+
+
+	// Set up the signal handler for SIGWINCH
+    	/* signal(SIGWINCH, handle_sigwinch); */
+
 
 	/* If terminal does not support color. */
 	if (!has_colors())
@@ -133,14 +146,41 @@ main(int argc, char **argv)
 
  	/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
         dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
-        for(i = 0; i < n_choices; ++i)
+	if (dialog_choices == NULL)
+	{
+		endwin();
+        	fprintf(stderr, "memory allocation failed for dialog_choices ");
+		return -1;
+	}
+
+        for(int i = 0; i < n_choices; ++i)
 	{       dialog_choices[i] = new_item(choices[i], blank_desc[i]);    /* Create new menu item in the array. */
+		if (dialog_choices[i] == NULL)
+		{
+            		endwin();
+
+            		fprintf(stderr, "memory allocation failed for item %d ", i);
+            		/* Free previously allocated items before exiting. */
+		   	for (int j = 0; j < i; j++)
+				free_item(dialog_choices[j]);
+		    	free(dialog_choices);
+		    	return -1;
+		}
 		set_item_userptr(dialog_choices[i], func);                  /* Set user pointer. */
 	}
 	dialog_choices[n_choices] = (ITEM *)NULL; 			    /* Set last entry in the menu to NULL, to indicate the end of the list. */
 
 	/* Create dialog menu. */
 	dialog_menu = new_menu((ITEM **)dialog_choices);
+	if (dialog_menu == NULL)
+	{
+		endwin();
+		fprintf(stderr, "memory allocation failed for dialog_menu "); 	/* Free allocated items and choices before exiting. */
+		for (int i = 0; i < n_choices; ++i)
+			free_item(dialog_choices[i]);
+		free(dialog_choices);
+		return -1;
+    	}
 
 	/* Retrieve dimensions of the given window. */
 	int y_max, x_max;
@@ -160,17 +200,14 @@ main(int argc, char **argv)
 	wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
 
 	/* Main loop. */
-	while((c = getch()) != KEY_Q)
-	{       switch(c)
+	while((c = wgetch(menu_win)) != KEY_Q)
+	{
+		switch(c)
 	        {	case KEY_J:
 				menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
-				refresh();
-				wrefresh(menu_win);
 				break;
 			case KEY_K:
 				menu_driver(dialog_menu, REQ_UP_ITEM);
-				refresh();
-				wrefresh(menu_win);
 				break;
 			/* KEY_RETURN and KEY_Z do the same thing. */
 			case KEY_RETURN:
@@ -180,19 +217,22 @@ main(int argc, char **argv)
 				cur = current_item(dialog_menu); 	/* Retrieve currently selected item, sign it to cur */
 				p = item_userptr(cur);       		/* Retrieve pointer item, assign to p. */
 				p((char *)item_name(cur));   		/* This function is called with the item's name as an argument. */
-				pos_menu_cursor(dialog_menu);    	/* Update and position menu cursor to the next item in the menu. */
+				/* pos_menu_cursor(dialog_menu);    	#<{(| Update and position menu cursor to the next item in the menu. |)}># */
+    				box(menu_win, 0, 0); 			/* Draw border around menu_win */
 				break;
 			}
-			break;
 		}
+		/* refresh(); */
 		wrefresh(menu_win); 	/* Refresh the menu window to show changes. */
 	}
 
 	/* Clean up. */
-	unpost_menu(dialog_menu);   		/* Remove menu from screen. */
-	for(i = 0; i < n_choices; ++i) 		/* Free memory for each menu item */
+	for(int i = 0; i < n_choices; ++i) 	/* Free memory for each menu item */
 		free_item(dialog_choices[i]);
+    	free(dialog_choices); 			/* Free the array of item pointers */
 	free_menu(dialog_menu); 	        /* Free memory of the memory itself. */
+	unpost_menu(dialog_menu);   		/* Remove menu from screen. */
+	delwin(menu_win);
 	endwin(); 		                /* End curses. */
 
 	return 0;
