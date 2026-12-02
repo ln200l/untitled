@@ -28,13 +28,13 @@
 	~ build a rocket ship to sail the stars
 */
 
-/* Check this symbol to see whether your program expects to use that standard, */
-/* must be placed before the include statements. */
+/* Check this see whether your program expects to use that standard, must be
+ * placed before the include statements. */
 #define _XOPEN_SOURCE_EXTENDED
 
 #include <locale.h>
 #include <menu.h>
-#include <ncurses.h> 	/* Use extended curses library. */
+#include <ncurses.h> /* Use extended curses library. */
 #include <signal.h>
 #include <stdlib.h>
 
@@ -49,14 +49,14 @@
 #define KEY_RETURN 10
 
 /* Symbols. */
-#define s_yes          "\u2726" 	/* ✦  */
-#define s_no           "\u2a2f" 	/* ☒  */
-#define s_bed          "\u1f6cf"    	/* 🛏 */
-#define s_build        "\u1f6e0"  	/* 🛠 */
-#define s_go           "\u1f30c"     	/* 🎇 */
-#define s_select       "\u1f680" 	/* ☜  */
-#define s_rocket       "\u261a"  	/* 🚀 */
-#define s_hand         "\u261c" 	/* ☜  */
+#define s_yes          "\u2726"  /* ✦  */
+#define s_no           "\u2a2f"  /* ☒  */
+#define s_bed          "\u1f6cf" /* 🛏 */
+#define s_build        "\u1f6e0" /* 🛠 */
+#define s_go           "\u1f30c" /* 🎇 */
+#define s_select       "\u1f680" /* ☜  */
+#define s_rocket       "\u261a"  /* 🚀 */
+#define s_hand         "\u261c"  /* ☜  */
 #define s_blank        ""
 #define s_blank_space  " "
 
@@ -68,7 +68,7 @@ static void choice_menu_init();
 static void choice_menu_destroy();
 
 static int dialog_count = 0;
-static MENU *dialog_menu = NULL; 	     /* Pointer to a MENU structure, dialog_menu will create and manage the items. */
+static MENU *dialog_menu = NULL; /* Pointer to a MENU structure, dialog_menu will create and manage the items. */
 static ITEM **dialog_items = NULL;
 static WINDOW *choice_menu_window = NULL;
 static WINDOW *choice_menu_subwindow = NULL;
@@ -90,7 +90,7 @@ char *choices[] = { s_yes, s_no };
 char *blank_desc[] = { s_blank };
 
 /* Initialize current game state. */
-game_state current_game_state = STATE_CONTROLS;
+game_state current_game_state = STATE_TEST;
 
 /* Test function to see what choice is selected. */
 static void
@@ -129,19 +129,20 @@ static void
 choice_menu_init()
 {
 	ITEM **dialog_choices = NULL; /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
-        int n_choices = 0;  	      /* Store number of choices in the menu. */
+	int n_choices = 0; /* Store number of choices in the menu. */
 	/* Initialize items. */
-        n_choices = ARRAY_SIZE(choices); 	/* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
+	n_choices = ARRAY_SIZE(choices); /* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
  	/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
-        dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
+	dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
 	if (dialog_choices == NULL)
 	{
 		endwin();
-        	fprintf(stderr, "memory allocation failed for dialog_choices ");
+		fprintf(stderr, "memory allocation failed for dialog_choices ");
 		return;
 	}
-        for (int i = 0; i < n_choices; ++i)
-	{       dialog_choices[i] = new_item(choices[i], blank_desc[i]);    /* Create new menu item in the array. */
+	for (int i = 0; i < n_choices; ++i)
+	{
+		dialog_choices[i] = new_item(choices[i], blank_desc[i]); /* Create new menu item in the array. */
 		if (dialog_choices[i] == NULL)
 		{
             		endwin();
@@ -152,15 +153,15 @@ choice_menu_init()
 		    	free(dialog_choices);
 		    	return;
 		}
-		set_item_userptr(dialog_choices[i], print_choice);            /* Set user pointer. */
+		set_item_userptr(dialog_choices[i], print_choice); /* Set user pointer. */
 	}
-	dialog_choices[n_choices] = (ITEM *)NULL; 			    /* Set last entry in the menu to NULL, to indicate the end of the list. */
+	dialog_choices[n_choices] = (ITEM *)NULL; /* Set last entry in menu to NULL, to indicate end of the list. */
 	/* Create dialog menu. */
 	dialog_menu = new_menu((ITEM **)dialog_choices);
 	if (dialog_menu == NULL)
 	{
 		endwin();
-		fprintf(stderr, "memory allocation failed for dialog_menu "); 	/* Free allocated items and choices before exiting. */
+		fprintf(stderr, "memory allocation failed for dialog_menu "); /* Free allocated items and choices before exiting. */
 		for (int i = 0; i < n_choices; ++i)
 			free_item(dialog_choices[i]);
 		free(dialog_choices);
@@ -173,16 +174,16 @@ choice_menu_init()
     	/* Create a new window for the menu. */
 	choice_menu_window = newwin(6, x_max - 12, y_max - 8, 5);
 	choice_menu_subwindow = derwin(choice_menu_window, 4, x_max - 14, 1, 1);
-    	wbkgd(choice_menu_window, COLOR_PAIR(1)); 	/* Set choice_menu_window to golden. */
-    	box(choice_menu_window, 0, 0); 			/* Draw border around choice_menu_window */
-	set_menu_win(dialog_menu, choice_menu_window);  			          	/* Set the menu to be displayed in the new window. */
+    	wbkgd(choice_menu_window, COLOR_PAIR(1)); /* Set choice_menu_window to golden. */
+    	box(choice_menu_window, 0, 0); /* Draw border around choice_menu_window */
+	set_menu_win(dialog_menu, choice_menu_window); /* Set the menu to be displayed in the new window. */
 	set_menu_sub(dialog_menu, choice_menu_subwindow);
-	set_menu_format(dialog_menu, 4, 1); 			      		/* Set the number of visible rows and columns. */
-	post_menu(dialog_menu); 			/* Post the menu. */
-	mvwprintw(choice_menu_window, 2, 4, s_blank_space); 	/* Print blank space. */
-	mvwprintw(choice_menu_window, 1, 4, s_hand); 		/* Print hand symbol. */
-	refresh(); 	    				/* Refresh standard screen. */
-	wrefresh(choice_menu_window); 				/* Refresh the menu window to show the menu. */
+	set_menu_format(dialog_menu, 4, 1); /* Set the number of visible rows and columns. */
+	post_menu(dialog_menu); /* Post the menu. */
+	mvwprintw(choice_menu_window, 2, 4, s_blank_space); /* Print blank space. */
+	mvwprintw(choice_menu_window, 1, 4, s_hand); /* Print hand symbol. */
+	refresh();
+	wrefresh(choice_menu_window); /* Refresh the menu window to show the menu. */
 }
 
 static void
@@ -196,7 +197,7 @@ choice_menu_input(int c)
 			menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
 			mvwprintw(choice_menu_window, 1, 4, s_blank_space);
 			mvwprintw(choice_menu_window, 2, 4, s_hand);
-			wrefresh(choice_menu_window); 			 /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
+			wrefresh(choice_menu_window); /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
 			break;
 		/* Arrow keys and j/k support. */
 		case KEY_K:
@@ -249,13 +250,13 @@ choice_menu_input(int c)
 			/* Refresh windows in proper order. */
 			touchwin(stdscr);       /* Mark stdscr for redraw. */
 			refresh();              /* Redraw stdscr. */
-			cur = current_item(dialog_menu);   /* Get the currently selected item. */
-			int idx = item_index(cur);               /* Get its index in the menu. */
+			cur = current_item(dialog_menu); /* Get the currently selected item. */
+			int idx = item_index(cur); /* Get its index in the menu. */
 			if (idx == 0)
-				mvwprintw(choice_menu_window, 1, 4, s_hand);   /* First item. */
+				mvwprintw(choice_menu_window, 1, 4, s_hand); /* First item. */
 			else if (idx == 1)
-				mvwprintw(choice_menu_window, 2, 4, s_hand);   /* Second item */
-			wrefresh(choice_menu_window);     		     /* Redraw menu window including subwindow. */
+				mvwprintw(choice_menu_window, 2, 4, s_hand); /* Second item */
+			wrefresh(choice_menu_window); /* Redraw menu window including subwindow. */
 			break;
 	}
 	wrefresh(choice_menu_window);
@@ -277,13 +278,13 @@ int
 main()
 {
 	/* Initalize ncurses. */
-	setlocale(LC_ALL, "");        /* Support unicode utf-8 and wide chars, must be before initscr() */
-	initscr(); 	       	      /* Initialize ncurses data structures. */
-	noecho(); 	       	      /* Don't echo user input to the screen. */
-	cbreak(); 	       	      /* Disable line buffering. */
-	curs_set(FALSE);       	      /* Hide cursor. */
-	keypad(stdscr, TRUE);         /* Enable function keys and special keys. */
-	int c = 0; 		      /* User input capture, used for getch() */
+	setlocale(LC_ALL, ""); /* Support unicode utf-8 and wide chars, must be before initscr() */
+	initscr();             /* Initialize ncurses data structures. */
+	noecho();              /* Don't echo user input to the screen. */
+	cbreak();              /* Disable line buffering. */
+	curs_set(FALSE);       /* Hide cursor. */
+	keypad(stdscr, TRUE);  /* Enable function keys and special keys. */
+	int c = 0;             /* User input capture, used for getch() */
 	/* If terminal does not support color. */
 	if (!has_colors())
 	{
@@ -294,9 +295,9 @@ main()
 	else
 	{
 		start_color();
-		init_color(COLOR_YELLOW, 1000, 792, 0); 	/* Redefine yellow to be a golden color. */
-		init_pair(1, COLOR_YELLOW, COLOR_BLACK); 	/* Initialize color pair. */
-		bkgd(COLOR_PAIR(1)); 			 	/* Set the background text to be golden. */
+		init_color(COLOR_YELLOW, 1000, 792, 0);  /* Redefine yellow to be a golden color. */
+		init_pair(1, COLOR_YELLOW, COLOR_BLACK); /* Initialize color pair. */
+		bkgd(COLOR_PAIR(1));                     /* Set the background text to be golden. */
 		clear();
 	}
 	/* Initialization. */
@@ -335,9 +336,9 @@ main()
 				break;
 		}
 		/* refresh(); */
-		wrefresh(choice_menu_window); 	/* Refresh the menu window to show changes. */
+		wrefresh(choice_menu_window); /* Refresh the menu window to show changes. */
 	}
 	choice_menu_destroy();
-	endwin(); 		                /* End curses. */
+	endwin(); /* End curses. */
 	return 0;
 }
