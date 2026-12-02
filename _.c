@@ -77,6 +77,7 @@ func(char *name);
 char *choices[] = {
                         s_yes,
                         s_no,
+			NULL
                   };
 
 game_state current_game_state = STATE_TEST; /* Initialize current game state. */
