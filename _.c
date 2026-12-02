@@ -49,14 +49,14 @@
 #define KEY_RETURN 10
 
 /* Symbols. */
-#define s_yes    "test" 	/* ✦  */
-#define s_no     "test2" 	/* ☒  */
+#define s_yes    "\u2726" 	/* ✦  */
+#define s_no     "\u2a2f" 	/* ☒  */
 #define s_bed    "\u1f6cf"    	/* 🛏 */
 #define s_build  "\u1f6e0"  	/* 🛠 */
 #define s_go     "\u1f30c"     	/* 🎇 */
 #define s_select "\u1f680" 	/* ☜  */
 #define s_rocket "\u261a"  	/* 🚀 */
-#define s_blank  ""  		
+#define s_blank  ""
 
 const bool EXIT = false; 	/* Const state. */
 
