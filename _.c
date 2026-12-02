@@ -193,7 +193,8 @@ main(int argc, char **argv)
     	box(menu_win, 0, 0); 			/* Draw border around menu_win */
 
 	set_menu_win(dialog_menu, menu_win);  			          	/* Set the menu to be displayed in the new window. */
-	set_menu_sub(dialog_menu, derwin(menu_win, 4, x_max - 14, 1, 1)); 	/* Create a sub-window for the menu items. */
+	WINDOW *menu_subwin = derwin(menu_win, 4, x_max - 14, 1, 1);
+	set_menu_sub(dialog_menu, menu_subwin);
 	set_menu_format(dialog_menu, 4, 1); 			      		/* Set the number of visible rows and columns. */
 
 	post_menu(dialog_menu); 			/* Post the menu. */
@@ -206,74 +207,52 @@ main(int argc, char **argv)
 	while((c = getch()) != KEY_Q)
 	{
 		switch(c)
-	        {	
+	        {
 			case KEY_RESIZE:
+			{
+				int y_max, x_max;
+				getmaxyx(stdscr, y_max, x_max);   /* Get new terminal size. */
 
-				endwin();
+				/* Erase and delete old windows to prevent ghosting. */
+				if (menu_subwin) { werase(menu_subwin); delwin(menu_subwin); menu_subwin = NULL; }
+				if (menu_win)    { werase(menu_win);    delwin(menu_win);    menu_win = NULL; }
+
+				/* Refresh to remove any lingering artifacts. */
 				refresh();
-				clear();
 
-				/* Initialize items. */
-				n_choices = ARRAY_SIZE(choices); 	/* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
-
-				/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
-				dialog_choices = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
-				if (dialog_choices == NULL)
-				{
-					endwin();
-					fprintf(stderr, "memory allocation failed for dialog_choices ");
-					return -1;
-				}
-
-				for (int i = 0; i < n_choices; ++i)
-				{       dialog_choices[i] = new_item(choices[i], blank_desc[i]);    /* Create new menu item in the array. */
-					if (dialog_choices[i] == NULL)
-					{
-						endwin();
-
-						fprintf(stderr, "memory allocation failed for item %d ", i);
-						/* Free previously allocated items before exiting. */
-						for (int j = 0; j < i; j++)
-							free_item(dialog_choices[j]);
-						free(dialog_choices);
-						return -1;
-					}
-					set_item_userptr(dialog_choices[i], func);                  /* Set user pointer. */
-				}
-				dialog_choices[n_choices] = (ITEM *)NULL; 			    /* Set last entry in the menu to NULL, to indicate the end of the list. */
-
-				/* Create dialog menu. */
-				dialog_menu = new_menu((ITEM **)dialog_choices);
-				if (dialog_menu == NULL)
-				{
-					endwin();
-					fprintf(stderr, "memory allocation failed for dialog_menu "); 	/* Free allocated items and choices before exiting. */
-					for (int i = 0; i < n_choices; ++i)
-						free_item(dialog_choices[i]);
-					free(dialog_choices);
-					return -1;
-				}
-
-				/* Retrieve dimensions of the given window. */
-				getmaxyx(stdscr, y_max, x_max);
-
-				/* Create a new window for the menu. */
+				/* Recreate menu window. */
 				menu_win = newwin(6, x_max - 12, y_max - 8, 5);
-				wbkgd(menu_win, COLOR_PAIR(1)); 	/* Set menu_win to golden. */
-				box(menu_win, 0, 0); 			/* Draw border around menu_win */
+				wbkgd(menu_win, COLOR_PAIR(1));
+				box(menu_win, 0, 0);
 
-				set_menu_win(dialog_menu, menu_win);  			          	/* Set the menu to be displayed in the new window. */
-				set_menu_sub(dialog_menu, derwin(menu_win, 4, x_max - 14, 1, 1)); 	/* Create a sub-window for the menu items. */
-				set_menu_format(dialog_menu, 4, 1); 			      		/* Set the number of visible rows and columns. */
+				/* Recreate subwindow for menu items. */
+				menu_subwin = derwin(menu_win, 4, x_max - 14, 1, 1);
 
-				post_menu(dialog_menu); 	/* Post the menu. */
-				refresh(); 	    		/* Refresh standard screen */
-				wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
+				/* Reattach windows to menu. */
+				set_menu_win(dialog_menu, menu_win);
+				set_menu_sub(dialog_menu, menu_subwin);
 
-				mvwprintw(menu_win, 2, 4, s_blank_space);
-				mvwprintw(menu_win, 1, 4, s_hand);
+				/* Repost the menu to redraw items in new window. */
+				unpost_menu(dialog_menu);
+				post_menu(dialog_menu);
+
+				/* Refresh windows in proper order. */
+				touchwin(stdscr);       /* Mark stdscr for redraw. */
+				refresh();              /* Redraw stdscr. */
+
+				ITEM *cur = current_item(dialog_menu);   /* Get the currently selected item. */
+				int idx = item_index(cur);               /* Get its index in the menu. */
+
+				if (idx == 0)
+					mvwprintw(menu_win, 1, 4, s_hand);   /* First item. */
+				else if (idx == 1)
+				   	mvwprintw(menu_win, 2, 4, s_hand);   /* Second item */
+
+				wrefresh(menu_win);     		     /* Redraw menu window including subwindow. */
 
 				break;
+			}
+
 			/* Arrow keys and j/k support. */
 			case KEY_J:
 			case KEY_DOWN:
@@ -292,7 +271,8 @@ main(int argc, char **argv)
 			/* KEY_RETURN and KEY_Z do the same thing. */
 			case KEY_RETURN:
 			case KEY_Z:
-			{	ITEM *cur;                   		/* Single entry in a menu. */
+			{
+				ITEM *cur;                   		/* Single entry in a menu. */
 				void (*p)(char *); 	     		/* Function pointer, points to away function that matches the signature. */
 				cur = current_item(dialog_menu); 	/* Retrieve currently selected item, sign it to cur */
 				p = item_userptr(cur);       		/* Retrieve pointer item, assign to p. */
