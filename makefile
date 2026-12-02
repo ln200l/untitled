@@ -1,4 +1,4 @@
 all: main
 
 main: _.c
-	gcc _.c -o _ -lncursesw	-Wall -std=c99
+	gcc _.c -g -o _ -lncursesw -lmenu -Wall -std=c99
