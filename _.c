@@ -141,7 +141,7 @@ draw_controls()
 		{
 			mvaddnwstr(start_y + i, start_x + j, &controls[i][j], 1); /* Print single wide char. */ /* Print single wide char. */
 			refresh();
-			napms(15); /* Pause execution for 15ms. */
+			napms(17); /* Pause execution for 20ms. Times the smooth scroll effect.*/
 		}
 	}
 }
