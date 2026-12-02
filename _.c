@@ -196,9 +196,11 @@ main(int argc, char **argv)
 	set_menu_sub(dialog_menu, derwin(menu_win, 4, x_max - 14, 1, 1)); 	/* Create a sub-window for the menu items. */
 	set_menu_format(dialog_menu, 4, 1); 			      		/* Set the number of visible rows and columns. */
 
-	post_menu(dialog_menu); 	/* Post the menu. */
-	refresh(); 	    		/* Refresh standard screen */
-	wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
+	post_menu(dialog_menu); 			/* Post the menu. */
+	mvwprintw(menu_win, 2, 4, s_blank_space); 	/* Print blank space. */
+	mvwprintw(menu_win, 1, 4, s_hand); 		/* Print hand symbol. */
+	refresh(); 	    				/* Refresh standard screen. */
+	wrefresh(menu_win); 				/* Refresh the menu window to show the menu. */
 
 	/* Main loop. */
 	while((c = getch()) != KEY_Q)
@@ -264,6 +266,10 @@ main(int argc, char **argv)
 				post_menu(dialog_menu); 	/* Post the menu. */
 				refresh(); 	    		/* Refresh standard screen */
 				wrefresh(menu_win); 		/* Refresh the menu window to show the menu. */
+
+				mvwprintw(menu_win, 2, 4, s_blank_space);
+				mvwprintw(menu_win, 1, 4, s_hand);
+
 				break;
 			/* Arrow keys and j/k support. */
 			case KEY_J:
