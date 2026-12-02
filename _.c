@@ -31,43 +31,33 @@
 
 /* Check this symbol to see whether your program expects to use that standard, */
 /* must be placed before the include statements. */
-#define _XOPEN_SOURCE_EXTENDED  
+#define _XOPEN_SOURCE_EXTENDED
 
 #include <locale.h>
 #include <menu.h>
 #include <ncurses.h> 	/* Use extended curses library. */
-#include <signal.h>
-#include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 /* Determine number of element in array. */
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
 
-#define CTRLD 	4
-
 /* Key mapping for clarity. */
-#define KEY_J 'j' 
-#define KEY_K 'k' 
-#define KEY_Q 'q' 
-#define KEY_Z 'z' 
+#define KEY_J 'j'
+#define KEY_K 'k'
+#define KEY_Q 'q'
+#define KEY_Z 'z'
 #define KEY_RETURN 10
 
 /* Symbols. */
-#define s_yes "\u2726"
-#define s_no "\u2a2f"
-#define s_bed "\u1f6cf"
-#define s_build "\u1f6e0"
-#define s_go "\u1f30c"
+#define s_yes "\u2726" 	   /* ✦  */
+#define s_no "\u2a2f" 	   /* ☒  */
+#define s_bed "\u1f6cf"    /* 🛏 */
+#define s_build "\u1f6e0"  /* 🛠 */
+#define s_go "\u1f30c"     /* 🎇 */
+#define s_select "\u1f680" /* ☜  */
+#define s_rocket "\u261a"  /* 🚀 */
 
-bool EXIT = false; /* Const state. */
-
-wchar_t c_select[] = { L'☜', L'\0' }; /* Wide character array for the symbol. */
-wchar_t c_blank[] = { L' ', L'\0' }; /* Wide character array for the symbol. */
-
-/* const char *choices[] = {s_yes, s_no}; */
-
+const bool EXIT = false; /* Const state. */
 
 /* Game state. */
 typedef enum
@@ -79,66 +69,10 @@ typedef enum
 	STATE_END
 } game_state;
 
-void 
+/* Function declarations. */
+/* Test function to see what choice is selected. */
+void
 func(char *name);
-
-/* void  */
-/* display_menu(const char *choices[], int n_choices)  */
-/* { */
-/* 	int y_max; */
-/* 	int x_max; */
-/*     	int highlight = 0; */
-/*     	int ch; */
-/*  */
-/* 	// Retrieve dimensions of given window. */
-/* 	getmaxyx(stdscr, y_max, x_max); */
-/*  */
-/* 	WINDOW* menu_win = newwin(6, x_max - 12, y_max - 8, 5); */
-/*  */
-/* 	wbkgd(menu_win, COLOR_PAIR(1)); // Set menu_win to golden. */
-/* 	box(menu_win, 0, 0); 		// Draw border around menu_win. */
-/*  */
-/* 	wrefresh(menu_win); */
-/* 	printf("test"); */
-/* 	wrefresh(menu_win); */
-/*  */
-/*     	while (true)  */
-/* 	{ */
-/*         	clear(); // Clear the screen. */
-/*         	for (int i = 0; i < n_choices; ++i)  */
-/* 		{ */
-/*             		mvwprintw(menu_win, i + 1, 1, "%s ", choices[i]); // Print the choice text */
-/*             		if (i == highlight)  */
-/*                 		mvwprintw(menu_win, i + 1, strlen(choices[i]) + 2, ">"); // Print pointer to the right */
-/*             	} */
-/*         } */
-/*  */
-/* 	ch = wgetch(menu_win); // Ask the user for a choice. */
-/*  */
-/* 	wrefresh(menu_win); */
-/*  */
-/*         switch (ch)  */
-/* 	{ */
-/* 		case KEY_K: */
-/* 			highlight = (highlight == 0) ? n_choices - 1 : highlight - 1; // Move up */
-/* 			wrefresh(menu_win); */
-/* 			break; */
-/* 		case KEY_J: */
-/* 			highlight = (highlight == n_choices - 1) ? 0 : highlight + 1; // Move down */
-/* 			wrefresh(menu_win); */
-/* 			break; */
-/* 		case KEY_RETURN:  */
-/* 			printw(" choice: %s ", choices[highlight]); */
-/* 			wrefresh(menu_win); */
-/* 			return;  */
-/* 		case KEY_Q: */
-/* 			current_game_state = STATE_END; */
-/* 			wrefresh(menu_win); */
-/* 			break; */
-/* 		default: */
-/* 			break; */
-/*         } */
-/* } */
 
 char *choices[] = {
                         s_yes,
@@ -147,29 +81,30 @@ char *choices[] = {
 
 game_state current_game_state = STATE_TEST; /* Initialize current game state. */
 
-void 
+/* Test function to see what choice is selected. */
+void
 func(char *name)
-{	move(20, 0);
-	clrtoeol();
-	mvprintw(20, 0, "Item selected is : %s", name);
+{	move(0, 0);
+	clrtoeol(); 	/* Clears the line from the current cursor to end of the line. */
+	mvprintw(0, 0, "item selected is : %s", name);
 }
 
 int
 main(int argc, char **argv)
 {
 	/* Initalize ncurses. */
-	setlocale(LC_ALL, "");       /* Locale to support unicode utf-8 and wide characters, must be before initscr(). */
-	initscr(); 	       	     /* Initialize curses data structures. */
-	noecho(); 	       	     /* Don't echo user input on to the screen. */
+	setlocale(LC_ALL, "");       /* Support unicode utf-8 and wide chars, must be before initscr() */
+	initscr(); 	       	     /* Initialize ncurses data structures. */
+	noecho(); 	       	     /* Don't echo user input to the screen. */
 	cbreak(); 	       	     /* Disable line buffering. */
 	curs_set(FALSE);       	     /* Hide cursor. */
 	keypad(stdscr, TRUE);        /* Enable function keys and special keys. */
-	/* intrflush(stdscr, FALSE); */ /* Control how interrupt signals are handled. */
 
-	ITEM **my_items;
-	int c;				
-	MENU *my_menu;
-        int n_choices, i;
+	int c; 			     /* User input capture, used for getch() */
+	int i; 			     /* Loop counter. */
+        int n_choices; 		     /* Store number of choices in the menu. */
+	ITEM **my_items; 	     /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
+	MENU *my_menu; 	 	     /* Pointer to a MENU structure, my_menu will create and manage the items. */
 
 	/* If terminal does not support color. */
 	if (!has_colors())
@@ -188,68 +123,69 @@ main(int argc, char **argv)
 	}
 
 	/* Initialize items. */
-        n_choices = ARRAY_SIZE(choices);
-        my_items = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *));
+        n_choices = ARRAY_SIZE(choices); 			   /* Calculate number of choices in choices array, using ARRAY_SIZE macro. */
+
+ 	/* (ITEM **) is a type cast calloc initializes allocated memory to zero. */
+        my_items = (ITEM **)calloc(n_choices + 1, sizeof(ITEM *)); 
         for(i = 0; i < n_choices; ++i)
-	{       my_items[i] = new_item(choices[i], choices[i]);
-		/* Set the user pointer */
-		set_item_userptr(my_items[i], func);
+	{       my_items[i] = new_item(choices[i], choices[i]);    /* Create new menu item in the array. */
+		set_item_userptr(my_items[i], func);               /* Set user pointer. */
 	}
-	my_items[n_choices] = (ITEM *)NULL;
+	my_items[n_choices] = (ITEM *)NULL; 			   /* Set last entry in the menu to NULL, to indicate the end of the list. */
 
 	/* Create menu. */
 	my_menu = new_menu((ITEM **)my_items);
 
-	/* Post the menu. */
-	mvprintw(LINES - 3, 0, "Press <ENTER> to see the option selected");
-	mvprintw(LINES - 2, 0, "Up and Down arrow keys to naviage (F1 to Exit)");
-	post_menu(my_menu);
-	refresh();
+	/* Retrieve dimensions of the given window. */
+	int y_max, x_max;
+	getmaxyx(stdscr, y_max, x_max);
 
+    	/* Create a new window for the menu */
+  	WINDOW* menu_win = newwin(6, x_max - 12, y_max - 8, 5);
+    	wbkgd(menu_win, COLOR_PAIR(1)); /* Set menu_win to golden. */
+    	box(menu_win, 0, 0); 		/* Draw border around menu_win */
+
+	set_menu_win(my_menu, menu_win);  			      /* Set the menu to be displayed in the new window. */
+	set_menu_sub(my_menu, derwin(menu_win, 4, x_max - 14, 1, 1)); /* Create a sub-window for the menu items. */
+	set_menu_format(my_menu, 4, 1); 			      /* Set the number of visible rows and columns. */
+	
+	post_menu(my_menu); /* Post the menu. */
+	refresh(); 	    /* Refresh standard screen */
+	wrefresh(menu_win); /* Refresh the menu window to show the menu. */
 
 	/* Main loop. */
-	while((c = getch()) != KEY_F(1))
+	while((c = getch()) != KEY_Q)
 	{       switch(c)
 	        {	case KEY_J:
-				menu_driver(my_menu, REQ_DOWN_ITEM);
+				menu_driver(my_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
+				refresh(); 	    
+				wrefresh(menu_win); 
 				break;
 			case KEY_K:
 				menu_driver(my_menu, REQ_UP_ITEM);
+				refresh(); 	    
+				wrefresh(menu_win);
 				break;
 			case KEY_RETURN:
-			{	ITEM *cur;
-				void (*p)(char *);
-
-				cur = current_item(my_menu);
-				p = item_userptr(cur);
-				p((char *)item_name(cur));
-				pos_menu_cursor(my_menu);
+			{	ITEM *cur;                   /* Single entry in a menu. */
+				void (*p)(char *); 	     /* Function pointer, points to away function that matches the signature. */
+				cur = current_item(my_menu); /* Retrieve currently selected item, sign it to cur */
+				p = item_userptr(cur);       /* Retrieve pointer item, assign to p. */
+				p((char *)item_name(cur));   /* This function is called with the item's name as an argument. */
+				pos_menu_cursor(my_menu);    /* Update and position menu cursor to the next item in the menu. */
 				break;
 			}
 			break;
 		}
-	}	
+		wrefresh(menu_win); /* Refresh the menu window to show changes. */
+	}
 
-	unpost_menu(my_menu);
-	for(i = 0; i < n_choices; ++i)
+	/* Clean up. */
+	unpost_menu(my_menu); 	       /* Remove menu from screen. */
+	for(i = 0; i < n_choices; ++i) /* Free memoryh for each menu item */
 		free_item(my_items[i]);
-	free_menu(my_menu);
+	free_menu(my_menu); 	       /* Free memory of the memory itself. */
+	endwin(); 		       /* End curses. */
 
-
-	/* while (current_game_state != STATE_END) */
-	/* { */
-	/* 	display_menu(choices, n_choices); #<{(| Display the menu. |)}># */
-	/* 	 */
-        /*  */
-	/* 	switch (n_choices)  */
-	/* 	{ */
-	/* 		case 0: */
-	/* 			break; */
-	/* 		case 1: */
-	/* 			break; */
-	/* 	} */
-	/* } */
-
-	endwin(); 	/* End curses. */
 	return 0;
 }
