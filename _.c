@@ -24,7 +24,7 @@
 
 	~ spaceflower3001
 	~ 2025
-	~ contact@spaceflower3001.xyz
+	~ user@spaceflower3001.xyz
 	~ build a rocket ship to sail the stars
 */
 
@@ -37,6 +37,8 @@
 #include <ncurses.h> /* Use extended curses library. */
 #include <signal.h>
 #include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
 
 /* Determine number of element in array. */
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
@@ -49,26 +51,27 @@
 #define KEY_RETURN 10
 
 /* Symbols. */
-#define s_yes          "\u2726"  /* ✦  */
-#define s_no           "\u2a2f"  /* ☒  */
-#define s_bed          "\u1f6cf" /* 🛏 */
-#define s_build        "\u1f6e0" /* 🛠 */
-#define s_go           "\u1f30c" /* 🎇 */
-#define s_select       "\u1f680" /* ☜  */
-#define s_rocket       "\u261a"  /* 🚀 */
-#define s_hand         "\u261c"  /* ☜  */
-#define s_blank        ""
-#define s_blank_space  " "
+#define S_YES          "\u2726"  /* ✦  */
+#define S_NO           "\u2a2f"  /* ☒  */
+#define S_BED          "\u1f6cf" /* 🛏 */
+#define S_BUILD        "\u1f6e0" /* 🛠 */
+#define S_GO           "\u1f30c" /* 🎇 */
+#define S_SELECT       "\u1f680" /* ☜  */
+#define S_ROCKET       "\u261a"  /* 🚀 */
+#define S_HAND         "\u261c"  /* ☜  */
+#define S_CONTROLLER   L"\U0001f3ae" /* 🎮 */
+#define S_BLANK        ""
+#define S_BLANK_SPACE  " "
 
 /* Function declarations. */
 static void print_choice(char *name);
-static void show_controls();
+static void draw_controls();
 static void handle_controls_input(int c);
-static void choice_menu_init();
+static void init_choice_menu();
 static void choice_menu_destroy();
 
 static int dialog_count = 0;
-static MENU *dialog_menu = NULL; /* Pointer to a MENU structure, dialog_menu will create and manage the items. */
+static MENU *dialog_menu = NULL; /* Pointer to a MENU structure. */
 static ITEM **dialog_items = NULL;
 static WINDOW *choice_menu_window = NULL;
 static WINDOW *choice_menu_subwindow = NULL;
@@ -84,13 +87,13 @@ typedef enum
 } game_state;
 
 /* Function declarations. */
-char *choices[] = { s_yes, s_no };
+static char *choices[] = { S_YES, S_NO };
 
 /* This array is used so that new_item has an empty description. */
-char *blank_desc[] = { s_blank };
+static char *blank_desc[] = { S_BLANK };
 
 /* Initialize current game state. */
-game_state current_game_state = STATE_TEST;
+static game_state current_game_state = STATE_CONTROLS;
 
 /* Test function to see what choice is selected. */
 static void
@@ -103,15 +106,42 @@ print_choice(char *name)
 }
 
 static void
-show_controls()
+draw_controls()
 {
-	mvprintw(0, 0, "Controls:");
-	mvprintw(1, 0, "J/Down = Move down");
-	mvprintw(2, 0, "K/Up = Move up");
-	mvprintw(3, 0, "Z/Enter = Select");
-	mvprintw(4, 0, "Q = Quit");
-	refresh();
+	static const wchar_t *controls[] =
+	{
+		S_CONTROLLER,
+		L"",
+		L"k / <up>: move up ",
+		L"j / <down>: move down",
+		L"z / <enter>: select",
+		L"q: quit "
+	};
+	int lines = ARRAY_SIZE(controls);
+	int max_len = 0;
+	for (int i = 0; i < lines; ++i)
+	{
+		int len = wcslen(controls[i]);
+		if (len > max_len)
+			max_len = len;
+	}
+	int x_max = 0;
+	int y_max = 0;
+	getmaxyx(stdscr, y_max, x_max);
+	int start_y = (y_max - lines) / 2;
+	int start_x = (x_max - max_len) / 2;
+	clear();
+	for (int i = 0; i < lines; ++i)
+	{
+		for (int j = 0; controls[i][j]; ++j)
+		{
+			mvaddnwstr(start_y + i, start_x + j, &controls[i][j], 1);
+			refresh();
+			napms(15);
+		}
+	}
 }
+
 
 static void
 handle_controls_input(int c)
@@ -126,7 +156,7 @@ handle_controls_input(int c)
 }
 
 static void
-choice_menu_init()
+init_choice_menu()
 {
 	ITEM **dialog_choices = NULL; /* Array of pointers to ITEM objects, each ITEM is a choice in the menu, double pointer for dynamic allocation. */
 	int n_choices = 0; /* Store number of choices in the menu. */
@@ -171,23 +201,23 @@ choice_menu_init()
 	int y_max = 0;
 	int x_max = 0;
 	getmaxyx(stdscr, y_max, x_max);
-    	/* Create a new window for the menu. */
+	/* Create a new window for the menu. */
 	choice_menu_window = newwin(6, x_max - 12, y_max - 8, 5);
 	choice_menu_subwindow = derwin(choice_menu_window, 4, x_max - 14, 1, 1);
-    	wbkgd(choice_menu_window, COLOR_PAIR(1)); /* Set choice_menu_window to golden. */
-    	box(choice_menu_window, 0, 0); /* Draw border around choice_menu_window */
+	wbkgd(choice_menu_window, COLOR_PAIR(1)); /* Set choice_menu_window to golden. */
+	box(choice_menu_window, 0, 0); /* Draw border around choice_menu_window */
 	set_menu_win(dialog_menu, choice_menu_window); /* Set the menu to be displayed in the new window. */
 	set_menu_sub(dialog_menu, choice_menu_subwindow);
 	set_menu_format(dialog_menu, 4, 1); /* Set the number of visible rows and columns. */
 	post_menu(dialog_menu); /* Post the menu. */
-	mvwprintw(choice_menu_window, 2, 4, s_blank_space); /* Print blank space. */
-	mvwprintw(choice_menu_window, 1, 4, s_hand); /* Print hand symbol. */
+	mvwprintw(choice_menu_window, 2, 4, S_BLANK_SPACE); /* Print blank space. */
+	mvwprintw(choice_menu_window, 1, 4, S_HAND); /* Print hand symbol. */
 	refresh();
 	wrefresh(choice_menu_window); /* Refresh the menu window to show the menu. */
 }
 
 static void
-choice_menu_input(int c)
+input_choice_menu(int c)
 {
 	ITEM *cur = NULL;
 	switch (c)
@@ -195,16 +225,16 @@ choice_menu_input(int c)
 		case KEY_J:
 		case KEY_DOWN:
 			menu_driver(dialog_menu, REQ_DOWN_ITEM); /* ncurses function to update state of menu, REQ_DOWN_ITEM selects the bottom item. */
-			mvwprintw(choice_menu_window, 1, 4, s_blank_space);
-			mvwprintw(choice_menu_window, 2, 4, s_hand);
-			wrefresh(choice_menu_window); /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
+			mvwprintw(choice_menu_window, 1, 4, S_BLANK_SPACE);
+			mvwprintw(choice_menu_window, 2, 4, S_HAND);
+			wrefresh(choice_menu_window); /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box. */
 			break;
 		/* Arrow keys and j/k support. */
 		case KEY_K:
 		case KEY_UP:
 			menu_driver(dialog_menu, REQ_UP_ITEM);
-			mvwprintw(choice_menu_window, 2, 4, s_blank_space);
-			mvwprintw(choice_menu_window, 1, 4, s_hand);
+			mvwprintw(choice_menu_window, 2, 4, S_BLANK_SPACE);
+			mvwprintw(choice_menu_window, 1, 4, S_HAND);
 			wrefresh(choice_menu_window); /* Refresh the menu window to show the menu, used since getch doesn't refresh the dialog box */
 			break;
 		/* KEY_RETURN and KEY_Z do the same thing. */
@@ -253,9 +283,9 @@ choice_menu_input(int c)
 			cur = current_item(dialog_menu); /* Get the currently selected item. */
 			int idx = item_index(cur); /* Get its index in the menu. */
 			if (idx == 0)
-				mvwprintw(choice_menu_window, 1, 4, s_hand); /* First item. */
+				mvwprintw(choice_menu_window, 1, 4, S_HAND); /* First item. */
 			else if (idx == 1)
-				mvwprintw(choice_menu_window, 2, 4, s_hand); /* Second item */
+				mvwprintw(choice_menu_window, 2, 4, S_HAND); /* Second item */
 			wrefresh(choice_menu_window); /* Redraw menu window including subwindow. */
 			break;
 	}
@@ -295,7 +325,7 @@ main()
 	else
 	{
 		start_color();
-		init_color(COLOR_YELLOW, 1000, 792, 0);  /* Redefine yellow to be a golden color. */
+		init_color(COLOR_YELLOW, 1000, 792, 0);  /* Redefine yellow to be gold. */
 		init_pair(1, COLOR_YELLOW, COLOR_BLACK); /* Initialize color pair. */
 		bkgd(COLOR_PAIR(1));                     /* Set the background text to be golden. */
 		clear();
@@ -304,12 +334,12 @@ main()
 	switch (current_game_state)
 	{
 		case STATE_TEST:
-			choice_menu_init();
+			init_choice_menu();
 			break;
 		case STATE_TITLE:
 			break;
 		case STATE_CONTROLS:
-			show_controls();
+			draw_controls();
 			break;
 		case STATE_GAME:
 			break;
@@ -322,7 +352,7 @@ main()
 		switch (current_game_state)
 		{
 			case STATE_TEST:
-				choice_menu_input(c);
+				input_choice_menu(c);
 				break;
 			case STATE_TITLE:
 				break;
