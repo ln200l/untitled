@@ -5,7 +5,7 @@ A simple space text adventure game written in C, using ncurses library.
 
 
 
-~[download](https://github.com/200l/untitled.zip)
+~[download](https://github.com/ln200l/untitled/releases)
 
 
 
@@ -22,7 +22,7 @@ A simple space text adventure game written in C, using ncurses library.
 - A wordless story of a boy who wishes to leave his island for the real world.
 - Branching story paths.
 
-
+<br>
 
 ~development
 
