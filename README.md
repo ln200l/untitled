@@ -31,7 +31,7 @@ Use terminals (Alacritty, Kitty, GNOME Terminal, etc...) that support UTF-8 and 
 Use a recommended font for Unicode (JetBrains Mono, Iosevka, Nerd Fonts)
 
 
-From release
++From release
 - install ncurses 
 - open a terminal (where you downloaded it)
 - play the game: 
@@ -39,7 +39,7 @@ From release
 ./_
 ```
 
-Building by source
++Building by source
 - install ncurses
 - download repo
 ```bash
@@ -78,11 +78,11 @@ make
 
 ~credits
 
-- rexpaint: https://www.gridsagegames.com/rexpaint
-- ascii image converter: https://github.com/TheZoraiz/ascii-image-converter
-- gimp: https://gimp.org
-- tldp.org: https://tldp.org/HOWTO/NCURSES-Programming-HOWTO
-- invisible-island.net: https://invisible-island.net/ncurses
+- [rexpaint] (https://www.gridsagegames.com/rexpaint)
+- [ascii image converter] (https://github.com/TheZoraiz/ascii-image-converter)
+- [gimp] (https://gimp.org)
+- [tldp.org] (https://tldp.org/HOWTO/NCURSES-Programming-HOWTO)
+- [invisible-island.net] (https://invisible-island.net/ncurses)
 
 <br>
 
