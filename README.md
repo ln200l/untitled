@@ -3,7 +3,7 @@
 
 A simple space text adventure game written in C, using ncurses library.
 
-<img src="img/gif_showcase.gif" width="300">
+<img src="img/gif_showcase.gif" width="720">
 
 <br>
 
