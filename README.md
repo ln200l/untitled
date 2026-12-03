@@ -3,18 +3,18 @@
 
 A simple space text adventure game written in C, using ncurses library.
 
-
+<br>
 
 ~[download](https://github.com/ln200l/untitled/releases)
 
-
+<br>
 
 ~dependencies
 
 - libncursesw
 - libmenuw
 
-
+<br>
 
 ~features
 
@@ -55,7 +55,7 @@ make
 ./_
 ```
 
-
+<br>
 
 ~usage
 
@@ -65,6 +65,7 @@ make
 - q: quit
 
 
+<br>
 
 ~inspiration
 
@@ -73,7 +74,7 @@ make
 - Radical Dreamers by Square
 - Children of the Earth by Ayur
 
-
+<br>
 
 ~credits
 
@@ -83,7 +84,7 @@ make
 - tldp.org: https://tldp.org/HOWTO/NCURSES-Programming-HOWTO
 - invisible-island.net: https://invisible-island.net/ncurses
 
-
+<br>
 
 ~license
 
