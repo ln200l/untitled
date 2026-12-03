@@ -10,17 +10,21 @@
 /* Please keep this at the top of the file. */
 #define _XOPEN_SOURCE_EXTENDED 1
 
+#include <bits/types/mbstate_t.h>
 #include <curses.h>
 #include <locale.h>
 #include <menu.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
-#define ART_HEIGHT 16
-#define ART_WIDTH 50
+#define ART_MAX_HEIGHT 200
+#define ART_MAX_WIDTH 80
+#define ART_MIN_HEIGHT 16
+#define ART_MIN_WIDTH 50
 #define FLOWER_GIF_FRAME_COUNT 3
 #define KEY_H 'h'
 #define KEY_J 'j'
@@ -93,6 +97,8 @@ typedef struct
    int no_step; // STEP_CHOICE only.
    int next_step; // STEP_CUTSCENE only.
    bool show_gif; // STEP_END only.
+   bool is_borderless; // no box, no ART_MIN_WIDTH/ART_MIN_HEIGHT cap, art drawn at its own size.
+   int char_delay_ms; // ms between each drawn character; 0 means the default of 1.
 } SceneData;
 
 /* --- Function declarations:: --------------------------------------------- */
@@ -122,6 +128,7 @@ static void PlayCutscene(const SceneData *step);
 static void PlayEnding(const SceneData *step);
 static void PlayFlowerGif(int loops);
 static void RedrawCurrentState(void);
+static void RepaintArtProgress(int row, int col);
 static void ResizeCurrentState(void);
 static void DestroyChoiceMenu(void);
 static void RunScene(void);
@@ -130,7 +137,14 @@ static void WaitForContinue(void);
 /* --- Globals:: ------------------------------------------------------------*/
 static int ani_char = 0;
 static int ani_line = 0;
-static wchar_t art_buffer[ART_HEIGHT][ART_WIDTH + 1]; // store unicode art.
+static int ani_row = 0;
+static int ani_col = 0;
+static bool is_art_animating = false;
+static int art_cols = 0; // real widest line of the last LoadArt() file
+static int art_rows = 0; // real row count of the last LoadArt() file
+static bool art_borderless = false;
+static int art_char_delay = 1;
+static wchar_t art_buffer[ART_MAX_HEIGHT][ART_MAX_WIDTH + 1]; // store unicode art.
 static bool has_art_loaded = false;
 static WINDOW *art_window = NULL;
 static char *blank_desc[] = { SYM_BLANK };
@@ -247,6 +261,8 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
       .type = STEP_CUTSCENE,
       .art_path = "txt/txt_boy_walks_away_sad.txt",
       .next_step = SCN_END_SAD_01,
+      .is_borderless = true,
+      .char_delay_ms = 4,
    },
    [SCN_ROCKET_CRUMBLES] =
    {
@@ -273,6 +289,33 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
       .show_gif = true,
    },
 };
+
+/* --- helpers:: ----------------------------------------------------------- */
+
+static int 
+ArtMinH(void)
+{
+   return art_borderless ? art_rows : ART_MIN_HEIGHT; 
+}
+
+static int 
+ArtMinW(void)
+{
+   return art_borderless ? art_cols : ART_MIN_WIDTH; 
+}
+
+static int 
+ArtMaxH(void)
+{
+   return art_borderless ? ART_MAX_HEIGHT : ART_MIN_HEIGHT; 
+}
+
+static int 
+ArtPad(void)
+{
+   return art_borderless ? 0 : 1;
+}
+
 
 /* --- Layout helpers:: ---------------------------------------------------- */
 static void
@@ -524,14 +567,7 @@ InputChoiceMenu(int key)
    }
    case KEY_RESIZE:
    {
-      if (!AttachChoiceMenu())
-         break;
-      touchwin(stdscr);
-      clear();
-      refresh();
-      DrawChoiceMarker();
-      DrawPrompt(scene_steps[current_scene].prompt);
-      wrefresh(choice_menu_window);
+      ResizeCurrentState();
       break;
    }
    }
@@ -757,7 +793,19 @@ RedrawCurrentState(void)
       clear();
       refresh();
       if (art_window != NULL)
-         DrawArtStill();
+      {
+         touchwin(art_window);
+         werase(art_window);
+         if (!art_borderless)
+            box(art_window, 0, 0);
+         if (is_art_animating)
+         {
+            RepaintArtProgress(ani_row, ani_col);
+            wrefresh(art_window);
+         }
+         else
+            DrawArtStill();
+      }
       if (choice_menu_window != NULL)
       {
          box(choice_menu_window, 0, 0);
@@ -813,27 +861,31 @@ WaitForContinue(void)
 static bool
 LoadArt(const char *path) 
 {
+   art_cols = 0;
    FILE *text_file = fopen(path, "r");
    if (text_file == NULL)
       return false;
-   char line[ART_WIDTH * 4 + 8]; // what is '* 4 + 8' from?
+   char line[ART_MAX_WIDTH * 4 + 8]; // what is '* 4 + 8' from?
    int row = 0;
-   while (row < ART_HEIGHT && fgets(line, sizeof line, text_file) != NULL)
+   while (row < ArtMaxH() && fgets(line, sizeof line, text_file) != NULL)
    {
       size_t len = strlen(line);
       while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
          line[--len] = '\0';
-      mbstate_t state; // ???
-      memset(&state, 0, sizeof state);
       const char *src = line;
-      size_t n = mbsrtowcs(art_buffer[row], &src, ART_WIDTH, &state);
+      mbstate_t state;
+      memset(&state, 0, sizeof state);
+      size_t n = mbsrtowcs(art_buffer[row], &src, ART_MAX_WIDTH, &state);
       if (n == (size_t)-1)
          n = 0;
+      if ((int)n > art_cols)
+         art_cols = (int)n;
       art_buffer[row][n] = L'\0';
       row++;
    }
    fclose(text_file);
-   while (row < ART_HEIGHT)
+   art_rows = row;
+   while (row < ART_MAX_HEIGHT)
       art_buffer[row++][0] = L'\0';
    has_art_loaded = true;
    return true;
@@ -852,8 +904,8 @@ BuildArtWindow(void)
    int x_max = 0;
    int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
-   int win_h = ART_HEIGHT + 2;
-   int win_w = ART_WIDTH + 2;
+   int win_h = ArtMinH() + 2 * ArtPad();
+   int win_w = ArtMinW() + 2 * ArtPad();
    if (win_h > y_max)
       win_h = y_max;
    if (win_w > x_max)
@@ -872,8 +924,27 @@ BuildArtWindow(void)
    if (art_window == NULL)
       return false;
    wbkgd(art_window, COLOR_PAIR(1));
-   box(art_window, 0, 0);
+   if (!art_borderless)
+      box(art_window, 0, 0);
    return true;
+}
+
+static void RepaintArtProgress(int row, int col)
+{
+   for (int i = 0; i < row; ++i)
+      mvwaddwstr(art_window, ArtPad() + i, ArtPad(), art_buffer[i]);
+   if (row < ArtMinH())
+   {
+      for (int c = 0; c < col; ++c)
+      {
+         if (art_buffer[row][c] == L'\0')
+            break;
+         wchar_t wc[2];
+         wc[0] = art_buffer[row][c];
+         wc[1] = L'\0';
+         mvwaddwstr(art_window, ArtPad() + row, ArtPad() + c, wc);
+      }
+   }
 }
 
 static void
@@ -881,8 +952,8 @@ DrawArtStill(void)
 {
    if (art_window == NULL || !has_art_loaded)
       return;
-   for (int i = 0; i < ART_HEIGHT; ++i)
-      mvwaddwstr(art_window, 1 + i, 1, art_buffer[i]);
+   for (int i = 0; i < ArtMinH(); ++i)
+      mvwaddwstr(art_window, ArtPad() + i, ArtPad(), art_buffer[i]);
    wrefresh(art_window);
 }
 
@@ -891,13 +962,17 @@ DrawArtAnimated(void)
 {
    if (art_window == NULL || !has_art_loaded)
       return;
-   int ani_row = 0;
-   int ani_col = 0;
+   is_art_animating = true;
+   ani_col = 0;
+   ani_row = 0;
    bool is_active = true;
    nodelay(stdscr, TRUE);
    werase(art_window);
-   box(art_window, 0, 0);
+   if (!art_borderless)
+      box(art_window, 0, 0);
    wrefresh(art_window);
+   if (ArtMinH() == 0)
+      return;
    while (is_active)
    {
       int key = getch();
@@ -908,44 +983,45 @@ DrawArtAnimated(void)
             if (!is_game_running)
                break;
             werase(art_window);
-            box(art_window, 0, 0);
-            for (int i = 0; i < ani_row; ++i)
-               mvwaddwstr(art_window, 1 + i, 1, art_buffer[i]);
+            if (!art_borderless)
+               box(art_window, 0, 0);
+            RepaintArtProgress(ani_row, ani_col);
             wrefresh(art_window);
          }
          else if (key == KEY_RESIZE)
          {
             if (BuildArtWindow())
             {
-               ani_row = 0;
-               ani_col = 0;
                werase(art_window);
-               box(art_window, 0, 0);
+               if (!art_borderless)
+                  box(art_window, 0, 0);
+               RepaintArtProgress(ani_row, ani_col);
                wrefresh(art_window);
             }
          }
       }
-      if (ani_row < ART_HEIGHT)
+      if (ani_row < ArtMinH())
       {
          if (art_buffer[ani_row][ani_col])
          {
             wchar_t wc[2];
             wc[0] = art_buffer[ani_row][ani_col];
             wc[1] = L'\0';
-            mvwaddwstr(art_window, 1 + ani_row, 1 + ani_col, wc);
+            mvwaddwstr(art_window, ArtPad() + ani_row, ArtPad() + ani_col, wc);
             ani_col++;
          }
          else
          {
             ani_row++;
             ani_col = 0;
-            if (ani_row >= ART_HEIGHT)
+            if (ani_row >= ArtMinH())
                is_active = false;
          }
          wrefresh(art_window);
-         napms(1);
+         napms(art_char_delay);
       }
    }
+   is_art_animating = false;
    nodelay(stdscr, FALSE);
    if (!is_game_running)
       return;
@@ -1095,6 +1171,8 @@ RunScene(void)
    while (is_game_running)
    {
       const SceneData *step = &scene_steps[current_scene];
+      art_borderless = step->is_borderless;
+      art_char_delay = step->char_delay_ms > 0 ? step->char_delay_ms : 1;
       switch (step->type)
       {
       case STEP_CUTSCENE:
