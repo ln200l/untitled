@@ -3,6 +3,8 @@
 
 A simple space text adventure game written in C, using ncurses library.
 
+<img src="img/gif_showcase.gif" width="300">
+
 <br>
 
 ~[download](https://github.com/ln200l/untitled/releases)
