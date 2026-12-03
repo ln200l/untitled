@@ -1,9 +1,9 @@
 
-<img src="img/img_untitled_logo.png" width="300">
+<img src="img/logo.png" width="300">
 
 A simple space text adventure game written in C, using ncurses library.
 
-<img src="img/gif_showcase.gif" width="720">
+<img src="img/showcase.gif" width="720">
 
 <br>
 
@@ -28,9 +28,11 @@ A simple space text adventure game written in C, using ncurses library.
 
 ~development
 
+Untitled is a terminal game built on ncursesw and libmenuw. A single main thread drives a state machine through scenes, no game loop, each scene is a blocking call that owns the screen until it advances.
+
 Use terminals (Alacritty, Kitty, GNOME Terminal, etc...) that support UTF-8 and color for best experience.
 
-Use a recommended font for Unicode (JetBrains Mono, Iosevka, Nerd Fonts)
+Use a recommended font for Unicode symbols (JetBrains Mono, Iosevka, Nerd Fonts, etc...)
 
 
 +From release
