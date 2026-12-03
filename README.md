@@ -78,11 +78,11 @@ make
 
 ~credits
 
-- [rexpaint] (https://www.gridsagegames.com/rexpaint)
-- [ascii image converter] (https://github.com/TheZoraiz/ascii-image-converter)
-- [gimp] (https://gimp.org)
-- [tldp.org] (https://tldp.org/HOWTO/NCURSES-Programming-HOWTO)
-- [invisible-island.net] (https://invisible-island.net/ncurses)
+[rexpaint] (https://www.gridsagegames.com/rexpaint)
+[ascii image converter] (https://github.com/TheZoraiz/ascii-image-converter)
+[gimp] (https://gimp.org)
+[tldp.org] (https://tldp.org/HOWTO/NCURSES-Programming-HOWTO)
+[invisible-island.net] (https://invisible-island.net/ncurses)
 
 <br>
 
