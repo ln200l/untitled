@@ -1,5 +1,5 @@
 
-<img src="img/img_untitled_logo.png">
+<img src="img/img_untitled_logo.png" width="300">
 
 A simple space text adventure game written in C, using ncurses library.
 
@@ -59,29 +59,29 @@ make
 
 ~usage
 
-k / <up>: move up
-j / <down>: move down
-z / <enter>: select
-q: quit
+- k / <up>: move up
+- j / <down>: move down
+- z / <enter>: select
+- q: quit
 
 
 
 ~inspiration
 
-Tales of the Little Big Crystal by X_Nobody_X (LittleBigPlanet)
-Wind by Pixar
-Radical Dreamers by Square
-Children of the Earth by Ayur
+- Tales of the Little Big Crystal by X_Nobody_X (LittleBigPlanet)
+- Wind by Pixar
+- Radical Dreamers by Square
+- Children of the Earth by Ayur
 
 
 
 ~credits
 
-rexpaint: https://www.gridsagegames.com/rexpaint
-ascii image converter: https://github.com/TheZoraiz/ascii-image-converter
-gimp: https://gimp.org
-tldp.org: https://tldp.org/HOWTO/NCURSES-Programming-HOWTO
-invisible-island.net: https://invisible-island.net/ncurses
+- rexpaint: https://www.gridsagegames.com/rexpaint
+- ascii image converter: https://github.com/TheZoraiz/ascii-image-converter
+- gimp: https://gimp.org
+- tldp.org: https://tldp.org/HOWTO/NCURSES-Programming-HOWTO
+- invisible-island.net: https://invisible-island.net/ncurses
 
 
 
