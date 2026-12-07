@@ -43,9 +43,7 @@
 #define SYM_BED "\U0001F6CF" /* 🛏 */
 #define SYM_BLANK ""
 #define SYM_BLANK_SPACE " "
-#define SYM_BUILD "\U0001F6E0" /* 🛠 */
 #define SYM_CONTROLLER  L"\U0001F3AE" /* 🎮 */
-#define SYM_GO "\U0001F30C" /* 🌌 */
 #define SYM_NO "\U00002A2F" /* ☒ */
 #define SYM_ROCKET "\U0001F680" /* 🚀 */
 #define SYM_SELECT "\U0000261C" /* ☜ */
@@ -107,9 +105,8 @@ typedef struct
 /* --- Function declarations:: --------------------------------------------- */
 static bool AttachChoiceMenu(void);
 static bool BuildArtWindow(void);
-static bool BuildChoiceWindows(void);
+static bool BuildChoiceWindow(void);
 static bool CreateChoiceMenu(void);
-static void ControlsLayout(int *start_y, int *start_x);
 static void DrawArtAnimated(void);
 static void DrawArtStill(void);
 static void DrawChoiceMarker(void);
@@ -131,13 +128,12 @@ static void PlayCutscene(const SceneData *step);
 static void FakeCrash(const char *msg);
 static void PlayEnding(const SceneData *step);
 static void PlayFlowerGif(int loops);
-static void RedrawCurrentState(void);
 static void RepaintArtProgress(int row, int col);
 static void Shutdown(void);
 static void DestroyArtWindow(void);
 static bool ShouldQuit(void);
-static void ResizeCurrentState(void);
 static void DestroyChoiceMenu(void);
+static void RedrawCurrentState(bool relayout);
 static void RunScene(void);
 static void WaitForContinue(void);
 
@@ -342,6 +338,26 @@ ArtPad(void)
    return art_borderless ? 0 : 1;
 }
 
+static int
+Clamp(int v, int lo, int hi)
+{
+   if (v < lo)
+      return lo;
+   if (v > hi) return hi;
+   return v;
+}
+
+static int
+Max(int a, int b)
+{
+   return a > b ? a : b;
+}
+
+static int
+Center(int outer, int inner)
+{
+   return Max((outer - inner) / 2, 0);
+}
 
 /* --- Layout helpers:: ---------------------------------------------------- */
 static void
@@ -357,14 +373,8 @@ LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x)
    int x_max = 0;
    int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
-   *start_x = (x_max - max_len) / 2;
-   *start_y = (y_max - count) / 2;
-}
-
-static void
-ControlsLayout(int *start_y, int *start_x)
-{
-   LayoutLines(controls_text, controls_lines, start_y, start_x);
+   *start_x = Center(x_max, max_len);
+   *start_y = Center(y_max, count);
 }
 
 /* --- Global input / pause:: ---------------------------------------------- */
@@ -380,7 +390,7 @@ InputHandleGlobal(int key)
 
 /* --- Choice menu:: ------------------------------------------------------- */
 static bool
-BuildChoiceWindows(void)
+BuildChoiceWindow(void)
 {
    if (dialog_menu != NULL)
       unpost_menu(dialog_menu);
@@ -396,16 +406,11 @@ BuildChoiceWindows(void)
       delwin(choice_menu_window);
       choice_menu_window = NULL;
    }
-   refresh();
    int x_max = 0;
    int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
-   int menu_w = x_max - 12;
-   if (menu_w < 16)
-      menu_w = 16;
-   int menu_y = y_max - 8;
-   if (menu_y < 0)
-      menu_y = 0;
+   int menu_w = Max(x_max - 12, 16);
+   int menu_y = Max(y_max - 8, 0);
    choice_menu_window = newwin(6, menu_w, menu_y, 5);
    if (choice_menu_window == NULL)
       return false;
@@ -426,7 +431,7 @@ AttachChoiceMenu(void)
 {
    if (dialog_menu == NULL)
       return false;
-   if (!BuildChoiceWindows())
+   if (!BuildChoiceWindow())
       return false;
    set_menu_win(dialog_menu, choice_menu_window);
    set_menu_sub(dialog_menu, choice_menu_subwindow);
@@ -582,13 +587,11 @@ InputChoiceMenu(int key)
    case KEY_DOWN:
       menu_driver(dialog_menu, REQ_NEXT_ITEM);
       DrawChoiceMarker();
-      wrefresh(choice_menu_window);
       break;
    case KEY_K: // fallthrough
    case KEY_UP:
       menu_driver(dialog_menu, REQ_PREV_ITEM);
       DrawChoiceMarker();
-      wrefresh(choice_menu_window);
       break;
    case KEY_RETURN: // fallthrough
    case KEY_Z:
@@ -603,7 +606,7 @@ InputChoiceMenu(int key)
    }
    case KEY_RESIZE:
    {
-      ResizeCurrentState();
+      RedrawCurrentState(true);
       break;
    }
    }
@@ -632,7 +635,7 @@ DrawControlsStill(void)
 {
    int start_x = 0;
    int start_y = 0;
-   ControlsLayout(&start_y, &start_x);
+   LayoutLines(controls_text, controls_lines, &start_y, &start_x);
    clear();
    for (int i = 0; i < controls_lines; ++i)
       mvaddwstr(start_y + i, start_x, controls_text[i]);
@@ -644,7 +647,7 @@ DrawControlsAnimated(void)
 {
    int start_x = 0;
    int start_y = 0;
-   ControlsLayout(&start_y, &start_x);
+   LayoutLines(controls_text, controls_lines, &start_y, &start_x);
    bool is_active = true;
    ani_line = 0;
    ani_char = 0;
@@ -663,7 +666,7 @@ DrawControlsAnimated(void)
             {
                break;
             }
-            ControlsLayout(&start_y, &start_x);
+            LayoutLines(controls_text, controls_lines, &start_y, &start_x);
             clear();
             for (int i = 0; i < ani_line; ++i)
                mvaddwstr(start_y + i, start_x, controls_text[i]);
@@ -671,7 +674,7 @@ DrawControlsAnimated(void)
          }
          else if (key == KEY_RESIZE)
          {
-            ControlsLayout(&start_y, &start_x);
+            LayoutLines(controls_text, controls_lines, &start_y, &start_x);
             clear();
             for (int i = 0; i < ani_line; ++i)
                mvaddwstr(start_y + i, start_x, controls_text[i]);
@@ -711,22 +714,22 @@ DrawControlsAnimated(void)
 static void
 DrawPopup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x)
 {
-   wclear(popup);
+   werase(popup);
    box(popup, 0, 0);
    wbkgd(popup, COLOR_PAIR(1));
-   mvwprintw(popup, 2, quit_x, "quit?");
+   mvwprintw(popup, 2, quit_x, "🚪");
    if (selected == 0)
    {
       wattron(popup, A_REVERSE);
-      mvwprintw(popup, 4, yes_x, " yes ");
+      mvwprintw(popup, 4, yes_x, " ✓ ");
       wattroff(popup, A_REVERSE);
-      mvwprintw(popup, 4, no_x, " no ");
+      mvwprintw(popup, 4, no_x, " ⨯ ");
    }
    else
    {
-      mvwprintw(popup, 4, yes_x, " yes ");
+      mvwprintw(popup, 4, yes_x, " ✓ ");
       wattron(popup, A_REVERSE);
-      mvwprintw(popup, 4, no_x, " no ");
+      mvwprintw(popup, 4, no_x, " ⨯ ");
       wattroff(popup, A_REVERSE);
    }
    wrefresh(popup);
@@ -754,16 +757,15 @@ DrawPauseMenu(void)
    if (popup == NULL)
       return 0;
    keypad(popup, TRUE);
-   int yes_len = strlen(" yes ");
-   int no_len = strlen(" no ");
+   int yes_len = strlen("✓");
+   int no_len = strlen("⨯");
    int spacing = 3;
    int popup_width = getmaxx(popup);
    int menu_width = yes_len + spacing + no_len;
    int menu_x = (popup_width - menu_width) / 2;
    int yes_x = menu_x;
    int no_x = menu_x + yes_len + spacing;
-   int quit_x = (popup_width - (int)strlen("quit?")) / 2;
-   mvwprintw(popup, 2, quit_x, "quit?");
+   int quit_x = (popup_width - (int)strlen("🚪")) / 2;
    DrawPopup(popup, selected, yes_x, no_x, quit_x);
    while (true)
    {
@@ -774,7 +776,7 @@ DrawPauseMenu(void)
          selected = (selected + 1) % POPUP_CHOICE_COUNT;
       if (key == KEY_K || key == KEY_UP || key == KEY_H || key == KEY_LEFT)
          selected = (selected + POPUP_CHOICE_COUNT - 1) % POPUP_CHOICE_COUNT;
-      if (key == KEY_Z || key == '\n')
+      if (key == KEY_Z || key == KEY_RETURN)
       {
          delwin(popup);
          touchwin(stdscr);
@@ -787,31 +789,17 @@ DrawPauseMenu(void)
       if (key == KEY_RESIZE)
       {
          getmaxyx(stdscr, y_max, x_max);
-         clearok(stdscr, TRUE);
-         clear();
-         refresh();
-         ResizeCurrentState();
-         popup_width = preferred_width;
-         if (popup_width > x_max - 2)
-            popup_width = x_max - 2;
-         if (popup_width < 1)
-            popup_width = 1;
-         start_x = (x_max - popup_width) / 2;
-         start_y = (y_max - height) / 2;
-         if (start_x < 0)
-            start_x = 0;
-         if (start_y < 0)
-            start_y = 0;
+         RedrawCurrentState(true);
+         popup_width = Clamp(preferred_width, 1, Max(x_max - 2, 1));
+         start_x = Center(x_max, popup_width);
+         start_y = Center(y_max, height);
          wresize(popup, height, popup_width);
          mvwin(popup, start_y, start_x);
          popup_width = getmaxx(popup);
-         menu_width = yes_len + spacing + no_len;
          menu_x = (popup_width - menu_width) / 2;
          yes_x = menu_x;
          no_x = menu_x + yes_len + spacing;
-         quit_x = (popup_width - (int)strlen("quit?")) / 2;
-         if (quit_x < 0)
-            quit_x = 0;
+         quit_x = Max((popup_width - (int)strlen("🚪")) / 2, 0);
          DrawPopup(popup, selected, yes_x, no_x, quit_x);
          continue;
       }
@@ -821,9 +809,18 @@ DrawPauseMenu(void)
 }
 
 /* --- Redraw / resize dispatch:: ------------------------------------------ */
+/* relayout == true: rebuild window geometry first (used on KEY_RESIZE only).
+ * relayout == false: repaint existing windows without creating or destroying. */
 static void
-RedrawCurrentState(void)
+RedrawCurrentState(bool relayout)
 {
+   if (relayout && current_game_state == STATE_SCENE)
+   {
+      if (art_window != NULL)
+         BuildArtWindow();
+      if (choice_menu_window != NULL)
+         AttachChoiceMenu();
+   }
    switch (current_game_state)
    {
    case STATE_CONTROLS:
@@ -857,24 +854,6 @@ RedrawCurrentState(void)
    }
 }
 
-static void
-ResizeCurrentState(void)
-{
-   switch (current_game_state)
-   {
-   case STATE_CONTROLS:
-      DrawControlsStill();
-      return;
-   case STATE_SCENE:
-      if (art_window != NULL)
-         BuildArtWindow();
-      if (choice_menu_window != NULL)
-         AttachChoiceMenu();
-      RedrawCurrentState();
-      return;
-   }
-}
-
 /* Blocks until z/enter is pressed, handling quit and resize along the way.
  * Used after every cutscene and after the controls screen. */
 static void
@@ -889,13 +868,13 @@ WaitForContinue(void)
       {
          if (!is_game_running)
             return;
-         RedrawCurrentState();
+         RedrawCurrentState(false);
          continue;
       }
       if (key == KEY_RETURN || key == KEY_Z)
          return;
       if (key == KEY_RESIZE)
-         ResizeCurrentState();
+         RedrawCurrentState(true);
    }
 }
 
@@ -942,26 +921,13 @@ BuildArtWindow(void)
       delwin(art_window);
       art_window = NULL;
    }
-   refresh();
    int x_max = 0;
    int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
-   int win_h = ArtMinH() + 2 * ArtPad();
-   int win_w = ArtMinW() + 2 * ArtPad();
-   if (win_h > y_max)
-      win_h = y_max;
-   if (win_w > x_max)
-      win_w = x_max;
-   if (win_h < 1)
-      win_h = 1;
-   if (win_w < 1)
-      win_w = 1;
-   int start_x = (x_max - win_w) / 2;
-   int start_y = (y_max - win_h) / 2;
-   if (start_x < 0)
-      start_x = 0;
-   if (start_y < 0)
-      start_y = 0;
+   int win_h = Clamp(ArtMinH() + 2 * ArtPad(), 1, y_max);
+   int win_w = Clamp(ArtMinW() + 2 * ArtPad(), 1, x_max);
+   int start_x = Center(x_max, win_w);
+   int start_y = Center(y_max, win_h);
    art_window = newwin(win_h, win_w, start_y, start_x);
    if (art_window == NULL)
       return false;
@@ -1103,7 +1069,7 @@ PlayFlowerGif(int loops)
                {
                   if (!is_game_running)
                      break;
-                  RedrawCurrentState();
+                  RedrawCurrentState(false);
                }
                else if (key == KEY_RETURN || key == KEY_Z)
                {
@@ -1112,8 +1078,7 @@ PlayFlowerGif(int loops)
                }
                else if (key == KEY_RESIZE)
                {
-                  BuildArtWindow();
-                  DrawArtStill();
+                  RedrawCurrentState(true);
                }
             }
             napms(20);
@@ -1172,7 +1137,7 @@ PlayChoice(const SceneData *step)
       {
          if (!is_game_running)
             return;
-         RedrawCurrentState();
+         RedrawCurrentState(false);
          continue;
       }
       InputChoiceMenu(key);
@@ -1304,7 +1269,6 @@ main(int argc, char *argv[])
       fprintf(stderr, "failed to create choice menu\n");
       return -1;
    }
-   current_game_state = STATE_CONTROLS;
    if (!is_controls_drawn)
    {
       DrawControlsAnimated();
