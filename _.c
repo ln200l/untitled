@@ -1,5 +1,5 @@
 /*
- * _.c, main file 
+ * _.c, main file
  *
  * build a rocket ship to sail the stars
  *
@@ -9,12 +9,12 @@
 
 /* Please keep this at the top of the file. */
 #define _XOPEN_SOURCE_EXTENDED 1
+#define _POSIX_C_SOURCE 200809L
 
 #include <curses.h>
 #include <locale.h>
 #include <menu.h>
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <signal.h>
@@ -37,7 +37,7 @@
 #define KEY_Z 'z'
 #define MARKER_X 4
 #define POPUP_CHOICE_COUNT 2
-#define PROMPT_COLS 2
+#define PROMPT_WIDTH 2
 
 /* Symbols, used macro so we don't have to type the Unicode hex # over and over. */
 #define SYM_BED "\U0001F6CF" /* 🛏 */
@@ -104,9 +104,17 @@ typedef struct
 
 /* --- Function declarations:: --------------------------------------------- */
 static bool AttachChoiceMenu(void);
+static int ArtMaxH(void);
+static int ArtMinH(void);
+static int ArtMinW(void);
+static int ArtPad(void);
 static bool BuildArtWindow(void);
 static bool BuildChoiceWindow(void);
+static int Clamp(int v, int lo, int hi);
 static bool CreateChoiceMenu(void);
+static void DestroyArtWindow(void);
+static void DestroyChoiceMenu(void);
+static void DestroyChoiceWindow(void);
 static void DrawArtAnimated(void);
 static void DrawArtStill(void);
 static void DrawChoiceMarker(void);
@@ -116,12 +124,13 @@ static void DrawCredits(void);
 static int DrawPauseMenu(void);
 static void DrawPopup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x);
 static void DrawPrompt(const char *prompt);
-static void HideChoiceMenu(void);
 static void InputChoiceMenu(int key);
 static bool InputHandleGlobal(int key);
 static void LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x);
 static bool LoadArt(const char *path);
+static int Max(int a, int b);
 static void OnNo(const char *name);
+static void OnQuitSignal(int sig);
 static void OnYes(const char *name);
 static void PlayChoice(const SceneData *step);
 static void PlayCutscene(const SceneData *step);
@@ -130,16 +139,12 @@ static void PlayEnding(const SceneData *step);
 static void PlayFlowerGif(int loops);
 static void RepaintArtProgress(int row, int col);
 static void Shutdown(void);
-static void DestroyArtWindow(void);
 static bool ShouldQuit(void);
-static void DestroyChoiceMenu(void);
 static void RedrawCurrentState(bool relayout);
 static void RunScene(void);
 static void WaitForContinue(void);
 
 /* --- Globals:: ------------------------------------------------------------*/
-static int ani_char = 0;
-static int ani_line = 0;
 static int ani_row = 0;
 static int ani_col = 0;
 static bool is_art_animating = false;
@@ -155,16 +160,17 @@ static char *choices[] = { SYM_YES, SYM_NO };
 static WINDOW *choice_menu_window = NULL;
 static WINDOW *choice_menu_subwindow = NULL;
 static volatile sig_atomic_t quit_requested = 0;
+static bool is_credits_showing = false;
 
 /* Controls text. */
 static const wchar_t *controls_text[] =
 {
    SYM_CONTROLLER,
    L"",
-   L"k / <up>: move up ",
-   L"j / <down>: move down",
-   L"z / <enter>: select",
-   L"q: quit "
+   L"K / <UP>   : move up ",
+   L"J / <DOWN> : move down",
+   L"Z / <ENTER>: select",
+   L"Q          : quit "
 };
 
 /* Computes the number of elements in the controls array. */
@@ -194,7 +200,6 @@ static const char *const flower_gif_frames[FLOWER_GIF_FRAME_COUNT] =
    "txt/txt_flower_frame_03.txt"
 };
 
-static bool is_controls_drawn = false;
 static bool is_game_running = true;
 static int pending_step_target = -1;
 
@@ -297,42 +302,26 @@ static const SceneData scene_steps[SCN_STEP_COUNT] =
    },
 };
 
-static void
-OnQuitSignal(int sig)
-{
-   (void)sig;
-   quit_requested = 1;
-}
-
-static bool
-ShouldQuit(void)
-{
-   if (quit_requested)
-      is_game_running = false;
-   return !is_game_running;
-}
-
 /* --- Helpers:: ----------------------------------------------------------- */
-
-static int 
+static int
 ArtMinH(void)
 {
-   return art_borderless ? art_rows : ART_MIN_HEIGHT; 
+   return art_borderless ? art_rows : ART_MIN_HEIGHT;
 }
 
-static int 
+static int
 ArtMinW(void)
 {
-   return art_borderless ? art_cols : ART_MIN_WIDTH; 
+   return art_borderless ? art_cols : ART_MIN_WIDTH;
 }
 
-static int 
+static int
 ArtMaxH(void)
 {
-   return art_borderless ? ART_MAX_HEIGHT : ART_MIN_HEIGHT; 
+   return art_borderless ? ART_MAX_HEIGHT : ART_MIN_HEIGHT;
 }
 
-static int 
+static int
 ArtPad(void)
 {
    return art_borderless ? 0 : 1;
@@ -343,7 +332,8 @@ Clamp(int v, int lo, int hi)
 {
    if (v < lo)
       return lo;
-   if (v > hi) return hi;
+   if (v > hi)
+      return hi;
    return v;
 }
 
@@ -359,7 +349,21 @@ Center(int outer, int inner)
    return Max((outer - inner) / 2, 0);
 }
 
-/* --- Layout helpers:: ---------------------------------------------------- */
+static void
+OnQuitSignal(int sig)
+{
+   (void)sig;
+   quit_requested = 1;
+}
+
+static bool
+ShouldQuit(void)
+{
+   if (quit_requested)
+      is_game_running = false;
+   return !is_game_running;
+}
+
 static void
 LayoutLines(const wchar_t *const *lines, int count, int *start_y, int *start_x)
 {
@@ -392,23 +396,12 @@ InputHandleGlobal(int key)
 static bool
 BuildChoiceWindow(void)
 {
-   if (dialog_menu != NULL)
-      unpost_menu(dialog_menu);
-   if (choice_menu_subwindow != NULL)
-   {
-      werase(choice_menu_subwindow);
-      delwin(choice_menu_subwindow);
-      choice_menu_subwindow = NULL;
-   }
-   if (choice_menu_window != NULL)
-   {
-      werase(choice_menu_window);
-      delwin(choice_menu_window);
-      choice_menu_window = NULL;
-   }
+   DestroyChoiceWindow();
    int x_max = 0;
    int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
+   if (y_max < 6 || x_max < 21)
+      return false;
    int menu_w = Max(x_max - 12, 16);
    int menu_y = Max(y_max - 8, 0);
    choice_menu_window = newwin(6, menu_w, menu_y, 5);
@@ -443,10 +436,14 @@ AttachChoiceMenu(void)
  * used between scenes, where the menu will be shown again later with a
  * different prompt but the same yes/no items. */
 static void
-HideChoiceMenu(void)
+DestroyChoiceWindow(void)
 {
    if (dialog_menu != NULL)
+   {
       unpost_menu(dialog_menu);
+      set_menu_win(dialog_menu, NULL);
+      set_menu_sub(dialog_menu, NULL);
+   }
    if (choice_menu_subwindow != NULL)
    {
       delwin(choice_menu_subwindow);
@@ -460,7 +457,7 @@ HideChoiceMenu(void)
 }
 
 /* Builds the ITEM/MENU objects once at startup. The window pair (which changes
- * size/position per scene) is built separately by attach_choice_menu() each
+ * size/position per scene) is built separately by AttachChoiceMenu() each
  * time a STEP_CHOICE needs to show them. */
 static bool
 CreateChoiceMenu(void)
@@ -503,12 +500,7 @@ CreateChoiceMenu(void)
 static void
 DestroyChoiceMenu(void)
 {
-   if (dialog_menu != NULL)
-   {
-      unpost_menu(dialog_menu);
-      free_menu(dialog_menu);
-      dialog_menu = NULL;
-   }
+   DestroyChoiceWindow();
    if (dialog_items != NULL)
    {
       for (int i = 0; i < dialog_count; ++i)
@@ -516,16 +508,6 @@ DestroyChoiceMenu(void)
       free(dialog_items);
       dialog_items = NULL;
       dialog_count = 0;
-   }
-   if (choice_menu_subwindow != NULL)
-   {
-      delwin(choice_menu_subwindow);
-      choice_menu_subwindow = NULL;
-   }
-   if (choice_menu_window != NULL)
-   {
-      delwin(choice_menu_window);
-      choice_menu_window = NULL;
    }
 }
 
@@ -538,6 +520,7 @@ DestroyArtWindow(void)
       art_window = NULL;
    }
 }
+
 
 static void
 OnYes(const char *name)
@@ -568,9 +551,9 @@ DrawChoiceMarker(void)
       if (row < 1 || row > 4)
          continue;
       if (i == sel)
-          mvwprintw(choice_menu_window, row, MARKER_X, "%s", SYM_SELECT);
+         mvwprintw(choice_menu_window, row, MARKER_X, "%s", SYM_SELECT);
       else
-          mvwprintw(choice_menu_window, row, MARKER_X, "%s", SYM_BLANK_SPACE);
+         mvwprintw(choice_menu_window, row, MARKER_X, "%s", SYM_BLANK_SPACE);
    }
 }
 
@@ -600,7 +583,7 @@ InputChoiceMenu(int key)
       if (cur == NULL)
          break;
       choice_handler_fn on_select = item_userptr(cur);
-      if (on_select) 
+      if (on_select)
          on_select(item_name(cur));
       break;
    }
@@ -610,7 +593,7 @@ InputChoiceMenu(int key)
       break;
    }
    }
-   if (choice_menu_window != NULL)
+   if (choice_menu_window != NULL) // guard needed to prevent real segfault
       wrefresh(choice_menu_window);
 }
 
@@ -625,7 +608,7 @@ DrawPrompt(const char *prompt)
       prompt_y = 0;
    move(prompt_y, 0);
    clrtoeol();
-   mvprintw(prompt_y, (x_max - PROMPT_COLS) / 2, "%s", prompt);
+   mvprintw(prompt_y, (x_max - PROMPT_WIDTH) / 2, "%s", prompt);
    refresh();
 }
 
@@ -636,7 +619,7 @@ DrawControlsStill(void)
    int start_x = 0;
    int start_y = 0;
    LayoutLines(controls_text, controls_lines, &start_y, &start_x);
-   clear();
+   erase();
    for (int i = 0; i < controls_lines; ++i)
       mvaddwstr(start_y + i, start_x, controls_text[i]);
    refresh();
@@ -649,15 +632,15 @@ DrawControlsAnimated(void)
    int start_y = 0;
    LayoutLines(controls_text, controls_lines, &start_y, &start_x);
    bool is_active = true;
-   ani_line = 0;
-   ani_char = 0;
+   int ani_line = 0;
+   int ani_char = 0;
    nodelay(stdscr, TRUE);
    clear();
    while (is_active)
    {
-      int key = getch(); 
+      int key = getch();
       if (ShouldQuit())
-         return;
+         break;
       if (key != ERR)
       {
          if (InputHandleGlobal(key))
@@ -676,8 +659,10 @@ DrawControlsAnimated(void)
          {
             LayoutLines(controls_text, controls_lines, &start_y, &start_x);
             clear();
-            for (int i = 0; i < ani_line; ++i)
+            for (int i = 0; i < ani_line && i < controls_lines; ++i)
                mvaddwstr(start_y + i, start_x, controls_text[i]);
+            if (ani_line < controls_lines)
+               mvaddnwstr(start_y + ani_line, start_x, controls_text[ani_line], ani_char);
             refresh();
          }
       }
@@ -705,8 +690,6 @@ DrawControlsAnimated(void)
    nodelay(stdscr, FALSE);
    if (!is_game_running)
       return;
-   for (int i = 0; i < controls_lines; ++i)
-      mvaddwstr(start_y + i, start_x, controls_text[i]);
    refresh();
 }
 
@@ -718,20 +701,14 @@ DrawPopup(WINDOW *popup, int selected, int yes_x, int no_x, int quit_x)
    box(popup, 0, 0);
    wbkgd(popup, COLOR_PAIR(1));
    mvwprintw(popup, 2, quit_x, "🚪");
-   if (selected == 0)
-   {
-      wattron(popup, A_REVERSE);
-      mvwprintw(popup, 4, yes_x, " ✓ ");
-      wattroff(popup, A_REVERSE);
-      mvwprintw(popup, 4, no_x, " ⨯ ");
-   }
-   else
-   {
-      mvwprintw(popup, 4, yes_x, " ✓ ");
-      wattron(popup, A_REVERSE);
-      mvwprintw(popup, 4, no_x, " ⨯ ");
-      wattroff(popup, A_REVERSE);
-   }
+   attr_t yes_attr = (selected == 0) ? A_REVERSE : A_NORMAL;
+   attr_t no_attr = (selected == 1) ? A_REVERSE : A_NORMAL;
+   wattron(popup, yes_attr);
+   mvwprintw(popup, 4, yes_x, " ✓ ");
+   wattroff(popup, yes_attr);
+   wattron(popup, no_attr);
+   mvwprintw(popup, 4, no_x, " x ");
+   wattroff(popup, no_attr);
    wrefresh(popup);
 }
 
@@ -742,36 +719,37 @@ DrawPauseMenu(void)
    int y_max = 0;
    const int preferred_width = 28;
    int height = 7;
-   int width = preferred_width;
    getmaxyx(stdscr, y_max, x_max);
-   int start_x = (x_max - width) / 2;
-   int start_y = (y_max - height) / 2;
-   int selected = 0;
+   int width = preferred_width;
    if (width > x_max)
       width = x_max;
-   if (start_y < 0)
-      start_y = 0;
-   if (start_x < 0)
-      start_x = 0;
+   int start_x = Center(x_max, width);
+   int start_y = Center(y_max, height);
+   int selected = 0;
    WINDOW *popup = newwin(height, width, start_y, start_x);
    if (popup == NULL)
       return 0;
    keypad(popup, TRUE);
-   int yes_len = strlen("✓");
-   int no_len = strlen("⨯");
+   int yes_len = strlen(" ✓ ");
+   int no_len = strlen(" x ");
    int spacing = 3;
    int popup_width = getmaxx(popup);
    int menu_width = yes_len + spacing + no_len;
    int menu_x = (popup_width - menu_width) / 2;
    int yes_x = menu_x;
    int no_x = menu_x + yes_len + spacing;
-   int quit_x = (popup_width - (int)strlen("🚪")) / 2;
+   int quit_x = (popup_width - (int)strlen("🚪  ")) / 2;
    DrawPopup(popup, selected, yes_x, no_x, quit_x);
    while (true)
    {
       int key = wgetch(popup);
       if (ShouldQuit())
+      {
+         delwin(popup);
+         touchwin(stdscr);
+         refresh();
          return 1;
+      }
       if (key == KEY_J || key == KEY_DOWN || key == KEY_L || key == KEY_RIGHT)
          selected = (selected + 1) % POPUP_CHOICE_COUNT;
       if (key == KEY_K || key == KEY_UP || key == KEY_H || key == KEY_LEFT)
@@ -799,13 +777,12 @@ DrawPauseMenu(void)
          menu_x = (popup_width - menu_width) / 2;
          yes_x = menu_x;
          no_x = menu_x + yes_len + spacing;
-         quit_x = Max((popup_width - (int)strlen("🚪")) / 2, 0);
+         quit_x = Max((popup_width - (int)strlen("🚪  ")) / 2, 0);
          DrawPopup(popup, selected, yes_x, no_x, quit_x);
          continue;
       }
       DrawPopup(popup, selected, yes_x, no_x, quit_x);
    }
-   return 0;
 }
 
 /* --- Redraw / resize dispatch:: ------------------------------------------ */
@@ -814,11 +791,17 @@ DrawPauseMenu(void)
 static void
 RedrawCurrentState(bool relayout)
 {
+   if (is_credits_showing)
+   {
+      DrawCredits();
+      return;
+   }
    if (relayout && current_game_state == STATE_SCENE)
    {
-      if (art_window != NULL)
+      clear();
+      if (has_art_loaded)
          BuildArtWindow();
-      if (choice_menu_window != NULL)
+      if (scene_steps[current_scene].type == STEP_CHOICE)
          AttachChoiceMenu();
    }
    switch (current_game_state)
@@ -827,18 +810,17 @@ RedrawCurrentState(bool relayout)
       DrawControlsStill();
       break;
    case STATE_SCENE:
-      clear();
+      erase();
       refresh();
       if (art_window != NULL)
       {
-         touchwin(art_window);
          werase(art_window);
          if (!art_borderless)
             box(art_window, 0, 0);
          if (is_art_animating)
          {
             RepaintArtProgress(ani_row, ani_col);
-            wrefresh(art_window);
+            wnoutrefresh(art_window);
          }
          else
             DrawArtStill();
@@ -848,10 +830,11 @@ RedrawCurrentState(bool relayout)
          box(choice_menu_window, 0, 0);
          DrawChoiceMarker();
          DrawPrompt(scene_steps[current_scene].prompt);
-         wrefresh(choice_menu_window);
+         wnoutrefresh(choice_menu_window);
       }
       break;
    }
+   doupdate();
 }
 
 /* Blocks until z/enter is pressed, handling quit and resize along the way.
@@ -880,12 +863,16 @@ WaitForContinue(void)
 
 /* --- Art loading / drawing:: ----------------------------------------------*/
 static bool
-LoadArt(const char *path) 
+LoadArt(const char *path)
 {
-   art_cols = 0;
    FILE *text_file = fopen(path, "r");
    if (text_file == NULL)
+   {
+      art_cols = 0;
+      art_rows = 0;
+      has_art_loaded = false;
       return false;
+   }
    char line[ART_MAX_WIDTH * 4 + 8]; // buffer size, 4 bytes per utf-8 char.
    int row = 0;
    while (row < ArtMaxH() && fgets(line, sizeof line, text_file) != NULL)
@@ -915,12 +902,9 @@ LoadArt(const char *path)
 static bool
 BuildArtWindow(void)
 {
-   if (art_window != NULL)
-   {
-      werase(art_window);
-      delwin(art_window);
-      art_window = NULL;
-   }
+   DestroyArtWindow();
+   if (!art_borderless && (LINES < ArtMinH() + 2 * ArtPad() || COLS < ArtMinW() + 2 * ArtPad()))
+      return false;
    int x_max = 0;
    int y_max = 0;
    getmaxyx(stdscr, y_max, x_max);
@@ -974,28 +958,25 @@ DrawArtAnimated(void)
    ani_col = 0;
    ani_row = 0;
    bool is_active = true;
-   nodelay(stdscr, TRUE);
-   werase(art_window);
-   if (!art_borderless)
-      box(art_window, 0, 0);
-   wrefresh(art_window);
    if (ArtMinH() == 0)
    {
       is_art_animating = false;
       return;
    }
+   nodelay(stdscr, TRUE);
    while (is_active)
    {
       int key = getch();
       if (ShouldQuit())
-         return;
+         break;
       if (key != ERR)
       {
          if (InputHandleGlobal(key))
          {
             if (!is_game_running)
                break;
-            werase(art_window);
+            if (art_window != NULL)
+               werase(art_window);
             if (!art_borderless)
                box(art_window, 0, 0);
             RepaintArtProgress(ani_row, ani_col);
@@ -1003,6 +984,8 @@ DrawArtAnimated(void)
          }
          else if (key == KEY_RESIZE)
          {
+            clear();
+            refresh();
             if (BuildArtWindow())
             {
                werase(art_window);
@@ -1036,9 +1019,6 @@ DrawArtAnimated(void)
    }
    is_art_animating = false;
    nodelay(stdscr, FALSE);
-   if (!is_game_running)
-      return;
-   DrawArtStill();
 }
 
 /* Cycles the flower gif frames for loops full cycles, or until z/enter
@@ -1062,7 +1042,10 @@ PlayFlowerGif(int loops)
          {
             int key = getch();
             if (ShouldQuit())
+            {
+               nodelay(stdscr, FALSE);
                return;
+            }
             if (key != ERR)
             {
                if (InputHandleGlobal(key))
@@ -1092,9 +1075,8 @@ PlayFlowerGif(int loops)
 static void
 PlayCutscene(const SceneData *step)
 {
-   HideChoiceMenu();
+   DestroyChoiceWindow();
    clear();
-   refresh();
    if (step->art_path != NULL)
    {
       LoadArt(step->art_path);
@@ -1123,7 +1105,11 @@ PlayChoice(const SceneData *step)
          return;
    }
    if (!AttachChoiceMenu())
+   {
+      erase();
+      refresh();
       return;
+   }
    DrawPrompt(step->prompt);
    DrawChoiceMarker();
    wrefresh(choice_menu_window);
@@ -1149,9 +1135,8 @@ PlayChoice(const SceneData *step)
 static void
 PlayEnding(const SceneData *step)
 {
-   HideChoiceMenu();
+   DestroyChoiceWindow();
    clear();
-   refresh();
    if (step->art_path != NULL)
    {
       LoadArt(step->art_path);
@@ -1167,7 +1152,9 @@ PlayEnding(const SceneData *step)
          return;
    }
    DrawCredits();
+   is_credits_showing = true;
    WaitForContinue();
+   is_credits_showing = false;
    if (!is_game_running)
       return;
    FakeCrash(step->crash_msg);
@@ -1262,18 +1249,13 @@ main(int argc, char *argv[])
    init_color(COLOR_YELLOW, 1000, 792, 0);
    init_pair(1, COLOR_YELLOW, COLOR_BLACK);
    bkgd(COLOR_PAIR(1));
-   clear();
    if (!CreateChoiceMenu())
    {
       endwin();
       fprintf(stderr, "failed to create choice menu\n");
       return -1;
    }
-   if (!is_controls_drawn)
-   {
-      DrawControlsAnimated();
-      is_controls_drawn = true;
-   }
+   DrawControlsAnimated();
    if (is_game_running)
       WaitForContinue();
    if (is_game_running)
